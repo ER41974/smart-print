@@ -13,6 +13,7 @@ using System.Windows.Xps;
 using PdfiumViewer;
 using SmartPrint.Core.Interfaces;
 using SmartPrint.Core.Models;
+using SmartPrint.Core.Services;
 
 // Resolve ambiguity for Image
 using NativeImage = System.Drawing.Image;
@@ -73,7 +74,27 @@ public class PrintEngine : IPrintEngine
             try
             {
                 using var document = PdfDocument.Load(job.FilePath);
-                using var printDocument = document.CreatePrintDocument();
+
+                bool IsPageLandscape(int index)
+                {
+                    var size = document.PageSizes[index % document.PageCount];
+                    return size.Width > size.Height;
+                }
+
+                bool ForcedLandscape() => job.Orientation == PrintOrientation.Landscape;
+
+                // N-up: PdfiumViewer lays out the grid; we choose the grid and the
+                // sheet orientation (its own auto-orientation is disabled in this mode).
+                var grid = NUpLayout.ComputeGrid(job.PagesPerSheet, IsPageLandscape(0), job.Orientation);
+                bool useNUp = job.PagesPerSheet > 1;
+
+                var pdfPrintSettings = new PdfPrintSettings(
+                    PdfPrintMode.CutMargin,
+                    useNUp
+                        ? new PdfPrintMultiplePages(grid.Columns, grid.Rows, System.Windows.Forms.Orientation.Horizontal, 8f)
+                        : null);
+
+                using var printDocument = document.CreatePrintDocument(pdfPrintSettings);
 
                 if (!string.IsNullOrWhiteSpace(job.SelectedPrinterName))
                 {
@@ -100,28 +121,24 @@ public class PrintEngine : IPrintEngine
                 }
 
                 // Orientation:
+                //  - N-up: constant sheet orientation chosen by NUpLayout.
                 //  - Auto: each page keeps its native orientation (from the PDF page dimensions),
                 //    so mixed portrait/landscape documents print correctly.
                 //  - Portrait/Landscape: the user's explicit choice wins for every page.
                 // The QueryPageSettings handler runs after PdfiumViewer's internal one,
                 // so this assignment overrides its driver-dependent auto-detection.
-                bool IsPageLandscape(int index)
-                {
-                    var size = document.PageSizes[index % document.PageCount];
-                    return size.Width > size.Height;
-                }
+                bool SheetLandscape(int index) =>
+                    useNUp ? grid.SheetLandscape
+                    : job.Orientation == PrintOrientation.Auto ? IsPageLandscape(index)
+                    : ForcedLandscape();
 
-                bool ForcedLandscape() => job.Orientation == PrintOrientation.Landscape;
-
-                printDocument.DefaultPageSettings.Landscape =
-                    job.Orientation == PrintOrientation.Auto ? IsPageLandscape(0) : ForcedLandscape();
+                printDocument.DefaultPageSettings.Landscape = SheetLandscape(0);
                 printDocument.DefaultPageSettings.Color = job.IsColor;
 
                 int pageIndex = 0;
                 printDocument.QueryPageSettings += (s, e) =>
                 {
-                    e.PageSettings.Landscape =
-                        job.Orientation == PrintOrientation.Auto ? IsPageLandscape(pageIndex) : ForcedLandscape();
+                    e.PageSettings.Landscape = SheetLandscape(pageIndex);
                     e.PageSettings.Color = job.IsColor;
                     pageIndex++;
                 };
@@ -159,13 +176,11 @@ public class PrintEngine : IPrintEngine
                     bitmap.Freeze();
 
                     // Orientation: Auto follows the image's own shape; Portrait/Landscape is forced.
+                    // With several copies per sheet, NUpLayout picks the sheet orientation
+                    // so that each grid cell matches the image shape.
                     bool isImageLandscape = bitmap.PixelWidth > bitmap.PixelHeight;
-                    bool isRequestedLandscape = job.Orientation switch
-                    {
-                        PrintOrientation.Landscape => true,
-                        PrintOrientation.Portrait => false,
-                        _ => isImageLandscape
-                    };
+                    var grid = NUpLayout.ComputeGrid(job.PagesPerSheet, isImageLandscape, job.Orientation);
+                    bool isRequestedLandscape = grid.SheetLandscape;
 
                     // Clone du ticket pour éviter de corrompre le profil de l'imprimante
                     var defaultTicket = queue.UserPrintTicket ?? queue.DefaultPrintTicket;
@@ -203,9 +218,13 @@ public class PrintEngine : IPrintEngine
 
                     ImageSource imageSource = bitmap;
 
-                    // Rotate the image only when its shape does not match the page orientation
-                    // (never happens in Auto mode: the page follows the image)
-                    if (isImageLandscape != isRequestedLandscape)
+                    // Rotate the image only when its shape does not match its grid cell
+                    // (never happens in Auto mode: the cell follows the image)
+                    double slotWidth = pageWidth / grid.Columns;
+                    double slotHeight = pageHeight / grid.Rows;
+                    bool slotLandscape = slotWidth > slotHeight;
+
+                    if (isImageLandscape != slotLandscape)
                     {
                         var transformed = new TransformedBitmap();
                         transformed.BeginInit();
@@ -225,15 +244,40 @@ public class PrintEngine : IPrintEngine
 
                     fixedDoc.DocumentPaginator.PageSize = new System.Windows.Size(pageWidth, pageHeight);
 
-                    var image = new System.Windows.Controls.Image
+                    System.Windows.FrameworkElement content;
+                    if (job.PagesPerSheet > 1)
                     {
-                        Source = imageSource,
-                        Stretch = Stretch.Uniform,
-                        Width = pageWidth,
-                        Height = pageHeight
-                    };
+                        // Several copies of the same image, one per grid cell
+                        var uniformGrid = new System.Windows.Controls.Primitives.UniformGrid
+                        {
+                            Rows = grid.Rows,
+                            Columns = grid.Columns,
+                            Width = pageWidth,
+                            Height = pageHeight
+                        };
+                        for (int i = 0; i < grid.Rows * grid.Columns; i++)
+                        {
+                            uniformGrid.Children.Add(new WpfImage
+                            {
+                                Source = imageSource,
+                                Stretch = Stretch.Uniform,
+                                Margin = new System.Windows.Thickness(4)
+                            });
+                        }
+                        content = uniformGrid;
+                    }
+                    else
+                    {
+                        content = new WpfImage
+                        {
+                            Source = imageSource,
+                            Stretch = Stretch.Uniform,
+                            Width = pageWidth,
+                            Height = pageHeight
+                        };
+                    }
 
-                    fixedPage.Children.Add(image);
+                    fixedPage.Children.Add(content);
 
                     var pageContent = new PageContent();
                     ((IAddChild)pageContent).AddChild(fixedPage);

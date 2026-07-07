@@ -60,5 +60,6 @@ public class QueueService : IQueueService
         job.Quality = _settingsService.Settings.DefaultQuality;
         job.Orientation = PrintOrientation.Auto;
         job.Duplex = _settingsService.Settings.DefaultDuplex;
+        job.PagesPerSheet = 1;
     }
 }

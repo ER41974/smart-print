@@ -33,6 +33,9 @@ public partial class PrintJob : ObservableObject
     private PrintDuplex duplex = PrintDuplex.OneSided;
 
     [ObservableProperty]
+    private int pagesPerSheet = 1;
+
+    [ObservableProperty]
     private string? selectedPrinterName;
 
     [ObservableProperty]

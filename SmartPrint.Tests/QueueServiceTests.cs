@@ -74,6 +74,18 @@ public class QueueServiceTests
     }
 
     [Fact]
+    public void ApplyDefaults_ShouldResetPagesPerSheetToOne()
+    {
+        _service.AddFiles(new[] { "test.pdf" });
+        var job = _service.Queue.First();
+        job.PagesPerSheet = 4;
+
+        _service.ApplyDefaults(job);
+
+        Assert.Equal(1, job.PagesPerSheet);
+    }
+
+    [Fact]
     public void RemoveJob_ShouldRemoveFromQueue()
     {
         _service.AddFiles(new[] { "test.pdf" });
