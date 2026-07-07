@@ -307,17 +307,65 @@ public class PrintEngine : IPrintEngine
     {
         await Task.Run(() =>
         {
-            string ext = Path.GetExtension(job.FilePath).ToLowerInvariant();
-            if (ext == ".docx" || ext == ".doc")
+            // Office COM automation is only reliable from an STA thread
+            RunSta(() =>
             {
-                PrintWord(job);
-            }
-            else
-            {
-                // Fallback for others or implement similar logic later
-                PrintLegacyOffice(job);
-            }
+                string ext = Path.GetExtension(job.FilePath).ToLowerInvariant();
+                if (ext == ".docx" || ext == ".doc")
+                {
+                    PrintWord(job);
+                }
+                else
+                {
+                    PrintLegacyOffice(job);
+                }
+            });
         });
+    }
+
+    private static void RunSta(Action action)
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (error != null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+    }
+
+    /// <summary>
+    /// Sets ActivePrinter on a Word/Excel application object, trying the name
+    /// formats the various Office versions and languages expect.
+    /// </summary>
+    private static bool TrySetActivePrinter(dynamic officeApp, string printerName)
+    {
+        string? devicesValue = null;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows NT\CurrentVersion\Devices");
+            devicesValue = key?.GetValue(printerName) as string;
+        }
+        catch { }
+
+        foreach (var candidate in OfficePrinterNames.BuildCandidates(printerName, devicesValue))
+        {
+            try
+            {
+                officeApp.ActivePrinter = candidate;
+                return true;
+            }
+            catch { }
+        }
+        return false;
     }
 
     private void PrintWord(PrintJob job)
@@ -344,18 +392,16 @@ public class PrintEngine : IPrintEngine
             // Store original printer to restore later (good practice)
             try { originalPrinter = wordApp.ActivePrinter; } catch { }
 
-            // Set printer BEFORE opening document if possible, or try setting it on the app
-            // Note: Setting ActivePrinter changes the system default in some Word versions.
-            bool printerSet = false;
-            try
+            // Select the target printer BEFORE opening the document. Word may expect
+            // "name", "name on port" or "name sur port" depending on its version and
+            // UI language; failing silently used to send the document to the default
+            // printer, so a failure now stops the job with a visible error.
+            if (!string.IsNullOrWhiteSpace(job.SelectedPrinterName) &&
+                !TrySetActivePrinter(wordApp, job.SelectedPrinterName))
             {
-                wordApp.ActivePrinter = job.SelectedPrinterName;
-                printerSet = true;
-            }
-            catch
-            {
-                // Fallback to default, but we should warn or just proceed if user accepts default.
-                // For now, we proceed as the job has a selected printer which might match default.
+                throw new InvalidOperationException(string.Format(
+                    SmartPrint.Core.Resources.Strings.OfficePrinterSelectFailed,
+                    job.SelectedPrinterName, "Word"));
             }
 
             // Open document
@@ -484,21 +530,93 @@ public class PrintEngine : IPrintEngine
              if (officeType == null) throw new NotSupportedException(SmartPrint.Core.Resources.Strings.OfficeNotInstalled);
 
              app = Activator.CreateInstance(officeType);
-             app.Visible = false;
+             // PowerPoint refuses Visible = false (COM error); guard it
+             try { app.Visible = false; } catch { }
 
              if (progId.Contains("Excel"))
              {
-                 dynamic wb = app.Workbooks.Open(job.FilePath, ReadOnly: true);
-                 wb.PrintOut();
-                 wb.Close(SaveChanges: false);
+                 try { app.DisplayAlerts = false; } catch { }
+
+                 // Excel uses the same ActivePrinter formats as Word
+                 if (!string.IsNullOrWhiteSpace(job.SelectedPrinterName) &&
+                     !TrySetActivePrinter(app, job.SelectedPrinterName))
+                 {
+                     throw new InvalidOperationException(string.Format(
+                         SmartPrint.Core.Resources.Strings.OfficePrinterSelectFailed,
+                         job.SelectedPrinterName, "Excel"));
+                 }
+
+                 dynamic wb = null;
+                 try
+                 {
+                     wb = app.Workbooks.Open(job.FilePath, ReadOnly: true);
+
+                     // Black & white is a per-sheet page setting in Excel
+                     // (the file is opened read-only and never saved)
+                     if (!job.IsColor)
+                     {
+                         try
+                         {
+                             int sheetCount = wb.Worksheets.Count;
+                             for (int i = 1; i <= sheetCount; i++)
+                             {
+                                 try { wb.Worksheets[i].PageSetup.BlackAndWhite = true; } catch { }
+                             }
+                         }
+                         catch { }
+                     }
+
+                     wb.PrintOut(Copies: job.Copies, Collate: true);
+                     wb.Close(SaveChanges: false);
+                 }
+                 finally
+                 {
+                     if (wb != null)
+                     {
+                         try { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(wb); } catch { }
+                     }
+                 }
              }
              else if (progId.Contains("PowerPoint"))
              {
-                 // ReadOnly: -1 (msoTrue), WithWindow: 0 (msoFalse)
-                 dynamic pres = app.Presentations.Open(job.FilePath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
-                 pres.PrintOptions.ActivePrinter = job.SelectedPrinterName;
-                 pres.PrintOut();
-                 pres.Close();
+                 dynamic pres = null;
+                 try
+                 {
+                     // ReadOnly: -1 (msoTrue), WithWindow: 0 (msoFalse)
+                     pres = app.Presentations.Open(job.FilePath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
+
+                     if (!string.IsNullOrWhiteSpace(job.SelectedPrinterName))
+                     {
+                         try
+                         {
+                             pres.PrintOptions.ActivePrinter = job.SelectedPrinterName;
+                         }
+                         catch
+                         {
+                             throw new InvalidOperationException(string.Format(
+                                 SmartPrint.Core.Resources.Strings.OfficePrinterSelectFailed,
+                                 job.SelectedPrinterName, "PowerPoint"));
+                         }
+                     }
+                     try { pres.PrintOptions.NumberOfCopies = job.Copies; } catch { }
+                     // ppPrintColor = 1, ppPrintBlackAndWhite = 2
+                     try { pres.PrintOptions.PrintColorType = job.IsColor ? 1 : 2; } catch { }
+
+                     pres.PrintOut();
+
+                     // PowerPoint prints asynchronously and offers no Background:=false
+                     // equivalent; give the job time to reach the spooler before closing.
+                     Thread.Sleep(3000);
+
+                     pres.Close();
+                 }
+                 finally
+                 {
+                     if (pres != null)
+                     {
+                         try { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(pres); } catch { }
+                     }
+                 }
              }
          }
          catch (Exception ex)

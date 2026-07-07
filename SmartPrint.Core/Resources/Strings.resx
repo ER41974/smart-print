@@ -140,4 +140,5 @@
   <data name="OfficeNotInstalled" xml:space="preserve"><value>Microsoft Office is not installed or not detected.</value></data>
   <data name="PrinterNotFound" xml:space="preserve"><value>Printer '{0}' was not found. Check the printer selection for this document.</value></data>
   <data name="PagesPerSheet" xml:space="preserve"><value>Pages/sheet</value></data>
+  <data name="OfficePrinterSelectFailed" xml:space="preserve"><value>Unable to select printer '{0}' in {1}. The document was not printed.</value></data>
 </root>
