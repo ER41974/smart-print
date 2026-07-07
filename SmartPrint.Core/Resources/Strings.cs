@@ -47,4 +47,5 @@ public class Strings
     public static string OfficeNotInstalled => Get("OfficeNotInstalled");
     public static string PrinterNotFound => Get("PrinterNotFound");
     public static string OfficePrinterSelectFailed => Get("OfficePrinterSelectFailed");
+    public static string Refresh => Get("Refresh");
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing.Printing;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Printing;
@@ -120,6 +121,14 @@ public class PrintEngine : IPrintEngine
                         printDocument.PrinterSettings.Duplex = Duplex.Simplex;
                 }
 
+                // Quality: pick a printer resolution matching the requested level.
+                // "Default" leaves the driver's own setting untouched.
+                var resolution = PickPdfResolution(printDocument.PrinterSettings, job.Quality);
+                if (resolution != null)
+                {
+                    printDocument.DefaultPageSettings.PrinterResolution = resolution;
+                }
+
                 // Orientation:
                 //  - N-up: constant sheet orientation chosen by NUpLayout.
                 //  - Auto: each page keeps its native orientation (from the PDF page dimensions),
@@ -140,6 +149,10 @@ public class PrintEngine : IPrintEngine
                 {
                     e.PageSettings.Landscape = SheetLandscape(pageIndex);
                     e.PageSettings.Color = job.IsColor;
+                    if (resolution != null)
+                    {
+                        e.PageSettings.PrinterResolution = resolution;
+                    }
                     pageIndex++;
                 };
 
@@ -150,6 +163,42 @@ public class PrintEngine : IPrintEngine
                 throw new Exception($"PDF Print Error: {ex.Message}", ex);
             }
         });
+    }
+
+    /// <summary>
+    /// Maps Draft/Normal/High to one of the driver's resolutions: the matching
+    /// standard kind when the driver exposes it, otherwise the lowest, middle
+    /// or highest DPI it offers. Returns null for Default (driver setting kept)
+    /// or when the driver gives us nothing usable.
+    /// </summary>
+    private static PrinterResolution? PickPdfResolution(PrinterSettings settings, PrintQuality quality)
+    {
+        if (quality == PrintQuality.Default) return null;
+
+        try
+        {
+            var all = settings.PrinterResolutions.Cast<PrinterResolution>().ToList();
+
+            var kind = quality switch
+            {
+                PrintQuality.Draft => PrinterResolutionKind.Draft,
+                PrintQuality.High => PrinterResolutionKind.High,
+                _ => PrinterResolutionKind.Medium
+            };
+            var standard = all.FirstOrDefault(r => r.Kind == kind);
+            if (standard != null) return standard;
+
+            var customByDpi = all
+                .Where(r => r.Kind == PrinterResolutionKind.Custom && r.X > 0)
+                .OrderBy(r => r.X)
+                .ToList();
+            var index = QualityLevels.PickIndex(quality, customByDpi.Count);
+            return index != null ? customByDpi[index.Value] : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task PrintImage(PrintJob job)
@@ -200,6 +249,32 @@ public class PrintEngine : IPrintEngine
                         ticket.Duplexing = Duplexing.TwoSidedShortEdge;
                     else
                         ticket.Duplexing = Duplexing.OneSided;
+
+                    // Quality: prefer the driver's semantic output quality; also pick
+                    // a page resolution when several are exposed. Default = untouched.
+                    if (job.Quality != PrintQuality.Default)
+                    {
+                        var outputQuality = job.Quality switch
+                        {
+                            PrintQuality.Draft => OutputQuality.Draft,
+                            PrintQuality.High => OutputQuality.High,
+                            _ => OutputQuality.Normal
+                        };
+                        if (capsBase.OutputQualityCapability.Contains(outputQuality))
+                        {
+                            ticket.OutputQuality = outputQuality;
+                        }
+
+                        var sortedResolutions = capsBase.PageResolutionCapability
+                            .Where(r => r.X.HasValue)
+                            .OrderBy(r => r.X!.Value)
+                            .ToList();
+                        var index = QualityLevels.PickIndex(job.Quality, sortedResolutions.Count);
+                        if (index != null)
+                        {
+                            ticket.PageResolution = sortedResolutions[index.Value];
+                        }
+                    }
 
                     var caps = queue.GetPrintCapabilities(ticket);
 
