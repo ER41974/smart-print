@@ -75,7 +75,17 @@ public class PrintEngine : IPrintEngine
                 using var document = PdfDocument.Load(job.FilePath);
                 using var printDocument = document.CreatePrintDocument();
 
-                printDocument.PrinterSettings.PrinterName = job.SelectedPrinterName;
+                if (!string.IsNullOrWhiteSpace(job.SelectedPrinterName))
+                {
+                    printDocument.PrinterSettings.PrinterName = job.SelectedPrinterName;
+                }
+
+                if (!printDocument.PrinterSettings.IsValid)
+                {
+                    throw new InvalidOperationException(
+                        string.Format(SmartPrint.Core.Resources.Strings.PrinterNotFound, job.SelectedPrinterName));
+                }
+
                 printDocument.PrinterSettings.Copies = (short)job.Copies;
 
                 // Add Duplex logic with capability checking
@@ -89,22 +99,32 @@ public class PrintEngine : IPrintEngine
                         printDocument.PrinterSettings.Duplex = Duplex.Simplex;
                 }
 
-                printDocument.DefaultPageSettings.Landscape = job.Orientation == PrintOrientation.Landscape;
+                // Orientation:
+                //  - Auto: each page keeps its native orientation (from the PDF page dimensions),
+                //    so mixed portrait/landscape documents print correctly.
+                //  - Portrait/Landscape: the user's explicit choice wins for every page.
+                // The QueryPageSettings handler runs after PdfiumViewer's internal one,
+                // so this assignment overrides its driver-dependent auto-detection.
+                bool IsPageLandscape(int index)
+                {
+                    var size = document.PageSizes[index % document.PageCount];
+                    return size.Width > size.Height;
+                }
 
-                // Force orientation on each page via QueryPageSettings event
+                bool ForcedLandscape() => job.Orientation == PrintOrientation.Landscape;
+
+                printDocument.DefaultPageSettings.Landscape =
+                    job.Orientation == PrintOrientation.Auto ? IsPageLandscape(0) : ForcedLandscape();
+                printDocument.DefaultPageSettings.Color = job.IsColor;
+
+                int pageIndex = 0;
                 printDocument.QueryPageSettings += (s, e) =>
                 {
-                    e.PageSettings.Landscape = job.Orientation == PrintOrientation.Landscape;
+                    e.PageSettings.Landscape =
+                        job.Orientation == PrintOrientation.Auto ? IsPageLandscape(pageIndex) : ForcedLandscape();
+                    e.PageSettings.Color = job.IsColor;
+                    pageIndex++;
                 };
-
-                if (job.IsColor)
-                {
-                    printDocument.DefaultPageSettings.Color = true;
-                }
-                else
-                {
-                    printDocument.DefaultPageSettings.Color = false;
-                }
 
                 printDocument.Print();
             }
@@ -125,13 +145,33 @@ public class PrintEngine : IPrintEngine
                 try
                 {
                     using var server = new LocalPrintServer();
-                    var queue = server.GetPrintQueue(job.SelectedPrinterName);
+                    // Fall back to the system default printer when none is selected for this job
+                    var queue = string.IsNullOrWhiteSpace(job.SelectedPrinterName)
+                        ? LocalPrintServer.GetDefaultPrintQueue()
+                        : server.GetPrintQueue(job.SelectedPrinterName);
+
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.UriSource = new Uri(job.FilePath);
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+
+                    // Orientation: Auto follows the image's own shape; Portrait/Landscape is forced.
+                    bool isImageLandscape = bitmap.PixelWidth > bitmap.PixelHeight;
+                    bool isRequestedLandscape = job.Orientation switch
+                    {
+                        PrintOrientation.Landscape => true,
+                        PrintOrientation.Portrait => false,
+                        _ => isImageLandscape
+                    };
 
                     // Clone du ticket pour éviter de corrompre le profil de l'imprimante
                     var defaultTicket = queue.UserPrintTicket ?? queue.DefaultPrintTicket;
                     var ticket = defaultTicket.Clone();
 
-                    ticket.PageOrientation = job.Orientation == PrintOrientation.Landscape
+                    ticket.PageOrientation = isRequestedLandscape
                         ? PageOrientation.Landscape
                         : PageOrientation.Portrait;
                     ticket.CopyCount = job.Copies;
@@ -152,29 +192,19 @@ public class PrintEngine : IPrintEngine
                     double pageHeight = caps.OrientedPageMediaHeight ?? 1056;
 
                     // Forcer l'inversion des dimensions selon l'orientation désirée
-                    if (job.Orientation == PrintOrientation.Landscape && pageWidth < pageHeight)
+                    if (isRequestedLandscape && pageWidth < pageHeight)
                     {
                         (pageWidth, pageHeight) = (pageHeight, pageWidth);
                     }
-                    else if (job.Orientation == PrintOrientation.Portrait && pageWidth > pageHeight)
+                    else if (!isRequestedLandscape && pageWidth > pageHeight)
                     {
                         (pageWidth, pageHeight) = (pageHeight, pageWidth);
                     }
-
-                    var bitmap = new BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.UriSource = new Uri(job.FilePath);
-                    bitmap.EndInit();
-                    bitmap.Freeze();
 
                     ImageSource imageSource = bitmap;
 
-                    // Auto-rotate image to match requested orientation
-                    bool isImageLandscape = bitmap.PixelWidth > bitmap.PixelHeight;
-                    bool isRequestedLandscape = job.Orientation == PrintOrientation.Landscape;
-
+                    // Rotate the image only when its shape does not match the page orientation
+                    // (never happens in Auto mode: the page follows the image)
                     if (isImageLandscape != isRequestedLandscape)
                     {
                         var transformed = new TransformedBitmap();
@@ -202,10 +232,6 @@ public class PrintEngine : IPrintEngine
                         Width = pageWidth,
                         Height = pageHeight
                     };
-
-                    fixedDoc.DocumentPaginator.PageSize = new System.Windows.Size(pageWidth, pageHeight);
-
-
 
                     fixedPage.Children.Add(image);
 
@@ -305,13 +331,18 @@ public class PrintEngine : IPrintEngine
                 Visible: true
             );
 
-            // Set Orientation
-            try
+            // Orientation: in Auto mode the document keeps its own page setup.
+            // Forcing an orientation reflows the whole document, so only do it
+            // when the user explicitly asked for it (the file is never saved).
+            if (job.Orientation != PrintOrientation.Auto)
             {
-                // wdOrientPortrait = 0, wdOrientLandscape = 1
-                doc.PageSetup.Orientation = job.Orientation == PrintOrientation.Landscape ? 1 : 0;
+                try
+                {
+                    // wdOrientPortrait = 0, wdOrientLandscape = 1
+                    doc.PageSetup.Orientation = job.Orientation == PrintOrientation.Landscape ? 1 : 0;
+                }
+                catch { }
             }
-            catch { }
 
             // Activate to ensure it's the active window for printing focus
             try { doc.Activate(); } catch { }
