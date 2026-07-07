@@ -134,6 +134,7 @@
   <data name="PrintDuplex_TwoSidedLongEdge" xml:space="preserve"><value>Recto-verso (bord long)</value></data>
   <data name="PrintDuplex_TwoSidedShortEdge" xml:space="preserve"><value>Recto-verso (bord court)</value></data>
   <data name="PrinterNotFound" xml:space="preserve"><value>Imprimante « {0} » introuvable. Vérifiez l'imprimante choisie pour ce document.</value></data>
+  <data name="PagesPerSheet" xml:space="preserve"><value>Pages/feuille</value></data>
   <data name="WordPrintFailed" xml:space="preserve"><value>Échec de l'impression Word : {0}</value></data>
   <data name="WordPrintSuggestion" xml:space="preserve"><value>Vérifiez que Microsoft Word est installé et qu’aucune boîte de dialogue n’est ouverte.</value></data>
   <data name="OfficeNotInstalled" xml:space="preserve"><value>Microsoft Office n'est pas installé ou détecté.</value></data>

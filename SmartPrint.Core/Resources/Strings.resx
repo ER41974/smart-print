@@ -139,4 +139,5 @@
   <data name="WordPrintSuggestion" xml:space="preserve"><value>Please check that Microsoft Word is installed and no dialog boxes are open.</value></data>
   <data name="OfficeNotInstalled" xml:space="preserve"><value>Microsoft Office is not installed or not detected.</value></data>
   <data name="PrinterNotFound" xml:space="preserve"><value>Printer '{0}' was not found. Check the printer selection for this document.</value></data>
+  <data name="PagesPerSheet" xml:space="preserve"><value>Pages/sheet</value></data>
 </root>

@@ -25,6 +25,8 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<PrintJob> Queue => _queueService.Queue;
 
+    public int[] PagesPerSheetOptions => Services.NUpLayout.AllowedPagesPerSheet;
+
     public PrintSettings Settings => _settingsService.Settings;
 
     public MainViewModel(
@@ -99,6 +101,7 @@ public partial class MainViewModel : ObservableObject
                 job.Quality = SelectedJob.Quality;
                 job.Orientation = SelectedJob.Orientation;
                 job.Duplex = SelectedJob.Duplex;
+                job.PagesPerSheet = SelectedJob.PagesPerSheet;
             }
         }
     }

@@ -14,6 +14,7 @@
         Icon="assets/icon/smartprint.ico">
     <Window.Resources>
         <converters:EnumToLocalizedStringConverter x:Key="EnumConverter"/>
+        <converters:FileTypeToNUpEnabledConverter x:Key="NUpEnabledConverter"/>
     </Window.Resources>
 
     <Grid>
@@ -132,6 +133,17 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <!-- Pages per sheet -->
+                <DataGridTemplateColumn Header="{x:Static resx:Strings.PagesPerSheet}" Width="90">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox ItemsSource="{Binding DataContext.PagesPerSheetOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      SelectedItem="{Binding PagesPerSheet}"
+                                      IsEnabled="{Binding Type, Converter={StaticResource NUpEnabledConverter}}"/>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

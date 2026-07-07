@@ -63,7 +63,7 @@ public class MainViewModelTests
     public void ApplyAllSettingsToSelection_ShouldCopySettings()
     {
         var vm = new MainViewModel(_mockQueue.Object, _mockPrinter.Object, _mockEngine.Object, _mockSettings.Object, _mockLoc.Object);
-        var source = new PrintJob { SelectedPrinterName = "P2", Copies = 5, IsColor = false, Quality = PrintQuality.Draft };
+        var source = new PrintJob { SelectedPrinterName = "P2", Copies = 5, IsColor = false, Quality = PrintQuality.Draft, PagesPerSheet = 4 };
         var target = new PrintJob { SelectedPrinterName = "P1", Copies = 1, IsColor = true, Quality = PrintQuality.Normal };
 
         vm.SelectedJob = source;
@@ -73,5 +73,6 @@ public class MainViewModelTests
         Assert.Equal(5, target.Copies);
         Assert.False(target.IsColor);
         Assert.Equal(PrintQuality.Draft, target.Quality);
+        Assert.Equal(4, target.PagesPerSheet);
     }
 }
