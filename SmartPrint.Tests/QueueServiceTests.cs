@@ -11,6 +11,7 @@ public class QueueServiceTests
 {
     private readonly Mock<ISettingsService> _mockSettings;
     private readonly Mock<IFileTypeService> _mockFileType;
+    private readonly Mock<IPrinterService> _mockPrinter;
     private readonly QueueService _service;
 
     public QueueServiceTests()
@@ -27,7 +28,20 @@ public class QueueServiceTests
         _mockFileType = new Mock<IFileTypeService>();
         _mockFileType.Setup(f => f.GetFileType(It.IsAny<string>())).Returns(FileType.Pdf);
 
-        _service = new QueueService(_mockSettings.Object, _mockFileType.Object);
+        _mockPrinter = new Mock<IPrinterService>();
+        _mockPrinter.Setup(p => p.GetDefaultPrinterName()).Returns("SystemDefault");
+
+        _service = new QueueService(_mockSettings.Object, _mockFileType.Object, _mockPrinter.Object);
+    }
+
+    [Fact]
+    public void AddFiles_WithoutConfiguredPrinter_FallsBackToSystemDefault()
+    {
+        _mockSettings.Setup(s => s.Settings).Returns(new PrintSettings { DefaultPrinter = "" });
+
+        _service.AddFiles(new[] { "test.pdf" });
+
+        Assert.Equal("SystemDefault", _service.Queue.First().SelectedPrinterName);
     }
 
     [Fact]

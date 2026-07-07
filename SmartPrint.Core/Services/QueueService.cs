@@ -8,14 +8,16 @@ public class QueueService : IQueueService
 {
     private readonly ISettingsService _settingsService;
     private readonly IFileTypeService _fileTypeService;
+    private readonly IPrinterService _printerService;
     private readonly ObservableCollection<PrintJob> _queue = new();
 
     public ObservableCollection<PrintJob> Queue => _queue;
 
-    public QueueService(ISettingsService settingsService, IFileTypeService fileTypeService)
+    public QueueService(ISettingsService settingsService, IFileTypeService fileTypeService, IPrinterService printerService)
     {
         _settingsService = settingsService;
         _fileTypeService = fileTypeService;
+        _printerService = printerService;
     }
 
     public void AddFiles(string[] paths)
@@ -28,7 +30,7 @@ public class QueueService : IQueueService
                 FilePath = path,
                 FileName = Path.GetFileName(path),
                 Type = fileType,
-                SelectedPrinterName = _settingsService.Settings.DefaultPrinter,
+                SelectedPrinterName = ResolveDefaultPrinter(),
                 Copies = _settingsService.Settings.DefaultCopies,
                 IsColor = _settingsService.Settings.DefaultColor,
                 Quality = _settingsService.Settings.DefaultQuality,
@@ -54,12 +56,22 @@ public class QueueService : IQueueService
 
     public void ApplyDefaults(PrintJob job)
     {
-        job.SelectedPrinterName = _settingsService.Settings.DefaultPrinter;
+        job.SelectedPrinterName = ResolveDefaultPrinter();
         job.Copies = _settingsService.Settings.DefaultCopies;
         job.IsColor = _settingsService.Settings.DefaultColor;
         job.Quality = _settingsService.Settings.DefaultQuality;
         job.Orientation = PrintOrientation.Auto;
         job.Duplex = _settingsService.Settings.DefaultDuplex;
         job.PagesPerSheet = 1;
+    }
+
+    // App setting first, then the system default printer, so a fresh
+    // installation prints somewhere sensible instead of nowhere.
+    private string? ResolveDefaultPrinter()
+    {
+        var configured = _settingsService.Settings.DefaultPrinter;
+        return string.IsNullOrWhiteSpace(configured)
+            ? _printerService.GetDefaultPrinterName()
+            : configured;
     }
 }

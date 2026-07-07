@@ -42,13 +42,30 @@ public partial class MainViewModel : ObservableObject
         _settingsService = settingsService;
         _localizationService = localizationService;
 
-        LoadPrinters();
+        _ = LoadPrintersAsync();
     }
 
-    private void LoadPrinters()
+    // Enumerating printers can be slow with network queues; do it off the UI
+    // thread so the window opens immediately. Assigning a fresh collection
+    // (rather than mutating one) is safe from a background continuation.
+    private async Task LoadPrintersAsync()
     {
-        var list = _printerService.GetPrinters();
-        Printers = new ObservableCollection<Printer>(list);
+        try
+        {
+            var list = await Task.Run(() => _printerService.GetPrinters().ToList());
+            Printers = new ObservableCollection<Printer>(list);
+        }
+        catch
+        {
+            Printers = new ObservableCollection<Printer>();
+        }
+    }
+
+    [RelayCommand]
+    private Task RefreshPrinters()
+    {
+        _printerService.RefreshPrinters();
+        return LoadPrintersAsync();
     }
 
     [RelayCommand]

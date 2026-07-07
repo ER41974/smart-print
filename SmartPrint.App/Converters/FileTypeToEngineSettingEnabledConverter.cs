@@ -6,10 +6,11 @@ using SmartPrint.Core.Models;
 namespace SmartPrint.App.Converters;
 
 /// <summary>
-/// Pages-per-sheet is only supported for the PDF and image print paths;
-/// Office documents are printed by the Office application itself.
+/// Settings applied by SmartPrint's own print engine (pages per sheet,
+/// quality) only work for the PDF and image paths; Office documents are
+/// printed by the Office application itself, so those cells are disabled.
 /// </summary>
-public class FileTypeToNUpEnabledConverter : IValueConverter
+public class FileTypeToEngineSettingEnabledConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {

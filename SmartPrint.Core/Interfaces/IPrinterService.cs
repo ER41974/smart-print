@@ -7,5 +7,6 @@ public interface IPrinterService
 {
     IEnumerable<Printer> GetPrinters();
     PrinterCapabilities GetCapabilities(string printerName);
+    string? GetDefaultPrinterName();
     void RefreshPrinters();
 }
