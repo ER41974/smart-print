@@ -27,7 +27,7 @@ public partial class PrintJob : ObservableObject
     private PrintQuality quality = PrintQuality.Default;
 
     [ObservableProperty]
-    private PrintOrientation orientation = PrintOrientation.Portrait;
+    private PrintOrientation orientation = PrintOrientation.Auto;
 
     [ObservableProperty]
     private PrintDuplex duplex = PrintDuplex.OneSided;

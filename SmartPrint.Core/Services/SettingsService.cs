@@ -36,6 +36,7 @@ public class SettingsService : ISettingsService
                     _settings.DefaultCopies = settings.DefaultCopies;
                     _settings.DefaultColor = settings.DefaultColor;
                     _settings.DefaultQuality = settings.DefaultQuality;
+                    _settings.DefaultDuplex = settings.DefaultDuplex;
                     _settings.Language = settings.Language;
                     _settings.UiScale = settings.UiScale != 0 ? settings.UiScale : 1.25;
                 }

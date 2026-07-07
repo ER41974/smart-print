@@ -44,4 +44,5 @@ public class Strings
     public static string WordPrintFailed => Get("WordPrintFailed");
     public static string WordPrintSuggestion => Get("WordPrintSuggestion");
     public static string OfficeNotInstalled => Get("OfficeNotInstalled");
+    public static string PrinterNotFound => Get("PrinterNotFound");
 }

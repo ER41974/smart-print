@@ -54,6 +54,26 @@ public class QueueServiceTests
     }
 
     [Fact]
+    public void AddFiles_NewJobDefaultsToAutoOrientation()
+    {
+        _service.AddFiles(new[] { "test.pdf" });
+
+        Assert.Equal(PrintOrientation.Auto, _service.Queue.First().Orientation);
+    }
+
+    [Fact]
+    public void ApplyDefaults_ShouldResetOrientationToAuto()
+    {
+        _service.AddFiles(new[] { "test.pdf" });
+        var job = _service.Queue.First();
+        job.Orientation = PrintOrientation.Landscape;
+
+        _service.ApplyDefaults(job);
+
+        Assert.Equal(PrintOrientation.Auto, job.Orientation);
+    }
+
+    [Fact]
     public void RemoveJob_ShouldRemoveFromQueue()
     {
         _service.AddFiles(new[] { "test.pdf" });

@@ -125,6 +125,15 @@
   <data name="PrintJobStatus_Printing" xml:space="preserve"><value>Impression</value></data>
   <data name="PrintJobStatus_Completed" xml:space="preserve"><value>Terminé</value></data>
   <data name="PrintJobStatus_Error" xml:space="preserve"><value>Erreur</value></data>
+  <data name="Orientation" xml:space="preserve"><value>Orientation</value></data>
+  <data name="Duplex" xml:space="preserve"><value>Recto-verso</value></data>
+  <data name="PrintOrientation_Auto" xml:space="preserve"><value>Auto</value></data>
+  <data name="PrintOrientation_Portrait" xml:space="preserve"><value>Portrait</value></data>
+  <data name="PrintOrientation_Landscape" xml:space="preserve"><value>Paysage</value></data>
+  <data name="PrintDuplex_OneSided" xml:space="preserve"><value>Recto seul</value></data>
+  <data name="PrintDuplex_TwoSidedLongEdge" xml:space="preserve"><value>Recto-verso (bord long)</value></data>
+  <data name="PrintDuplex_TwoSidedShortEdge" xml:space="preserve"><value>Recto-verso (bord court)</value></data>
+  <data name="PrinterNotFound" xml:space="preserve"><value>Imprimante « {0} » introuvable. Vérifiez l'imprimante choisie pour ce document.</value></data>
   <data name="WordPrintFailed" xml:space="preserve"><value>Échec de l'impression Word : {0}</value></data>
   <data name="WordPrintSuggestion" xml:space="preserve"><value>Vérifiez que Microsoft Word est installé et qu’aucune boîte de dialogue n’est ouverte.</value></data>
   <data name="OfficeNotInstalled" xml:space="preserve"><value>Microsoft Office n'est pas installé ou détecté.</value></data>

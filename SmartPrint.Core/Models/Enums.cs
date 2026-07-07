@@ -26,6 +26,8 @@ public enum FileType
 
 public enum PrintOrientation
 {
+    // Auto keeps each page/document in its native orientation.
+    Auto,
     Portrait,
     Landscape
 }
