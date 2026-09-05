@@ -1,0 +1,160 @@
+using System.Text.Json;
+using SmartPrint.Core.Interfaces;
+using SmartPrint.Core.Models;
+
+namespace SmartPrint.Core.Services;
+
+/// <summary>Single dispatch boundary for manual and protocol adapters. Use on the UI dispatcher.</summary>
+public sealed class PrintCoordinator : IPrintEngine, IDisposable
+{
+    private sealed record Entry(PrintRequest Request, PrintJob Job);
+    private readonly Dictionary<string, Entry> history;
+    private readonly IPrintEngine backend;
+    private readonly IPrinterService printers;
+    private readonly IQueueService queue;
+    private readonly AllowedFiles files;
+    private readonly string journal;
+    private readonly FileStream lease;
+    private readonly SemaphoreSlim gate = new(1, 1);
+
+    public PrintCoordinator(IPrintEngine backend, IPrinterService printers, IQueueService queue,
+        AllowedFiles files, string journal)
+    {
+        this.backend = backend; this.printers = printers; this.queue = queue; this.files = files; this.journal = journal;
+        Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
+        lease = new FileStream(journal + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            history = File.Exists(journal)
+                ? JsonSerializer.Deserialize<Dictionary<string, Entry>>(File.ReadAllText(journal))
+                    ?? throw new InvalidDataException("Invalid print history.")
+                : new();
+            foreach (var entry in history.Values)
+            {
+                if (entry.Job.Status == PrintJobStatus.Printing)
+                {
+                    entry.Job.Status = PrintJobStatus.Unknown;
+                    entry.Job.StatusMessage = "Interrupted dispatch; physical result unknown. Do not retry automatically.";
+                }
+                queue.Queue.Add(entry.Job);
+            }
+            Save();
+        }
+        catch { lease.Dispose(); throw; }
+    }
+
+    private void Save()
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(history);
+        using (var stream = new FileStream(journal + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
+        { stream.Write(bytes); stream.Flush(true); }
+        File.Move(journal + ".tmp", journal, true);
+    }
+
+    public PrintJob? Get(string requestId)
+    {
+        if (!history.TryGetValue(requestId, out var entry)) return null;
+        if (backend is IPrintStatusObserver observer && entry.Job.Status is PrintJobStatus.Submitted or PrintJobStatus.Unknown)
+        { observer.RefreshStatus(entry.Job); Save(); }
+        return entry.Job;
+    }
+    public IReadOnlyList<string> Search(string query) => files.Search(query);
+    public object Preview(PrintRequest request)
+    {
+        Validate(request);
+        var job = new PrintJob { Id = request.RequestId, FilePath = request.FilePath,
+            Type = new FileTypeService().GetFileType(request.FilePath), SelectedPrinterName = request.PrinterName,
+            Copies = request.Copies, IsColor = request.IsColor, Quality = request.Quality,
+            Orientation = request.Orientation, Duplex = request.Duplex };
+        return backend is IPrintPreflight preflight ? preflight.Preview(job) : throw new NotSupportedException("Preview is unavailable.");
+    }
+
+    public PrintJob Submit(PrintRequest request)
+    {
+        if (history.TryGetValue(request.RequestId, out var existing))
+        {
+            if (existing.Request != request) throw new InvalidOperationException("Request ID already used with different parameters.");
+            return existing.Job;
+        }
+        Validate(request);
+        var job = new PrintJob { Id = request.RequestId, FilePath = request.FilePath,
+            FileName = Path.GetFileName(request.FilePath), Type = new FileTypeService().GetFileType(request.FilePath),
+            SelectedPrinterName = request.PrinterName, Copies = request.Copies, IsColor = request.IsColor,
+            Quality = request.Quality, Orientation = request.Orientation, Duplex = request.Duplex };
+        history.Add(request.RequestId, new(request, job));
+        try { Save(); } catch { history.Remove(request.RequestId); throw; }
+        queue.Queue.Add(job);
+        return job;
+    }
+
+    private void Validate(PrintRequest request)
+    {
+        if (request.Version != 1 || !Guid.TryParseExact(request.RequestId, "D", out _))
+            throw new ArgumentException("Version 1 and a stable UUID request ID are required.");
+        files.Validate(request.FilePath);
+        if (request.Copies < 1 || request.Copies > 99 || !Enum.IsDefined(request.Orientation) || !Enum.IsDefined(request.Duplex))
+            throw new ArgumentException("Invalid print settings.");
+        if (request.Quality != PrintQuality.Default) throw new NotSupportedException("Only driver default quality is verified.");
+        var printer = printers.GetPrinters().SingleOrDefault(p => string.Equals(p.Name, request.PrinterName, StringComparison.Ordinal));
+        if (printer == null) throw new ArgumentException("An exact installed printer name is required; no fallback is allowed.");
+        if (request.IsColor && !printer.Capabilities.SupportsColor) throw new NotSupportedException("Color is not supported by this printer.");
+        if (new FileTypeService().GetFileType(request.FilePath) == FileType.Unknown)
+            throw new NotSupportedException("Unsupported format. Export the document to PDF first.");
+    }
+
+    public async Task PrintAsync(PrintJob job)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            var request = new PrintRequest(job.Id, job.FilePath, job.SelectedPrinterName ?? "", job.Copies,
+                job.IsColor, job.Quality, job.Orientation, job.Duplex);
+            if (history.TryGetValue(job.Id, out var entry))
+            {
+                if (entry.Job.Status != PrintJobStatus.Queued) return;
+                if (entry.Request != request) throw new InvalidOperationException("Queued request parameters changed. Create a new request.");
+            }
+            Validate(request);
+            if (entry == null) history.Add(job.Id, new(request, job));
+            if (backend is IPrintPreflight preflight) preflight.Preview(job);
+            // Persist before entering the backend: even a crash must never trigger a blind retry.
+            job.Status = PrintJobStatus.Printing;
+            Save();
+            try
+            {
+                // Keep the source stable until the backend has finished reading it.
+                using var source = new FileStream(request.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var dispatch = JsonSerializer.Deserialize<PrintJob>(JsonSerializer.Serialize(job))!;
+                await backend.PrintAsync(dispatch);
+                job.Status = dispatch.Status;
+                job.StatusMessage = dispatch.StatusMessage;
+                job.SpoolerJobId = dispatch.SpoolerJobId;
+                job.SpoolerStatus = dispatch.SpoolerStatus;
+            }
+            catch (Exception ex) { job.Status = PrintJobStatus.Unknown; job.StatusMessage = ex.Message; }
+            if (job.Status == PrintJobStatus.Completed) job.Status = PrintJobStatus.Submitted;
+            if (job.Status == PrintJobStatus.Error) job.Status = PrintJobStatus.Unknown;
+            Save();
+        }
+        catch (Exception ex)
+        {
+            if (job.Status == PrintJobStatus.Queued) job.Status = PrintJobStatus.Error;
+            job.StatusMessage = ex.Message;
+            if (history.ContainsKey(job.Id)) Save();
+            throw;
+        }
+        finally { gate.Release(); }
+    }
+
+    public Task CancelAsync(PrintJob job)
+    {
+        if (job.Status != PrintJobStatus.Queued)
+            throw new NotSupportedException("Already dispatched: cancellation cannot be confirmed. Check the Windows print queue.");
+        job.Status = PrintJobStatus.Cancelled;
+        job.StatusMessage = "Cancelled before dispatch.";
+        Save();
+        return Task.CompletedTask;
+    }
+
+    public void Dispose() { lease.Dispose(); gate.Dispose(); }
+}

@@ -22,7 +22,7 @@ using PrintJobStatus = SmartPrint.Core.Models.PrintJobStatus;
 
 namespace SmartPrint.App.Services;
 
-public class PrintEngine : IPrintEngine
+public class PrintEngine : IPrintEngine, IPrintStatusObserver, IPrintPreflight
 {
     private readonly IPrinterService _printerService;
 
@@ -38,6 +38,11 @@ public class PrintEngine : IPrintEngine
 
         try
         {
+            if (string.IsNullOrWhiteSpace(job.SelectedPrinterName) ||
+                !_printerService.GetPrinters().Any(p => p.Name == job.SelectedPrinterName))
+                throw new InvalidOperationException("An exact installed printer is required.");
+            if (job.Quality != PrintQuality.Default)
+                throw new NotSupportedException("Only default quality is verified.");
             switch (job.Type)
             {
                 case FileType.Pdf:
@@ -52,7 +57,9 @@ public class PrintEngine : IPrintEngine
                 default:
                     throw new NotSupportedException("File type not supported.");
             }
-            job.Status = PrintJobStatus.Completed;
+            job.Status = PrintJobStatus.Submitted;
+            job.StatusMessage = "Sent to Windows. Physical printing is not confirmed.";
+            RefreshStatus(job);
         }
         catch (Exception ex)
         {
@@ -63,20 +70,109 @@ public class PrintEngine : IPrintEngine
 
     public Task CancelAsync(PrintJob job)
     {
-        return Task.CompletedTask;
+        throw new NotSupportedException("Cancellation after dispatch cannot be confirmed.");
+    }
+
+    public void RefreshStatus(PrintJob job)
+    {
+        try
+        {
+            using var server = new LocalPrintServer();
+            using var queue = server.GetPrintQueue(job.SelectedPrinterName);
+            queue.Refresh();
+            using var jobs = queue.GetPrintJobInfoCollection();
+            var match = jobs.FirstOrDefault(item => item.Name == "SmartPrint-" + job.Id &&
+                (!job.SpoolerJobId.HasValue || item.JobIdentifier == job.SpoolerJobId));
+            if (match == null) job.SpoolerStatus = "NotObserved; physical outcome unknown";
+            else
+            {
+                job.SpoolerJobId = match.JobIdentifier;
+                job.SpoolerStatus = match.JobStatus.ToString();
+            }
+        }
+        catch (Exception ex) { job.SpoolerStatus = "Unavailable: " + ex.Message; }
+    }
+
+    private static PrintTicket BuildTicket(PrintJob job, PrintQueue queue)
+    {
+        // Clone du ticket pour éviter de corrompre le profil de l'imprimante
+        var defaultTicket = queue.UserPrintTicket ?? queue.DefaultPrintTicket;
+        var ticket = defaultTicket.Clone();
+
+        ticket.PageOrientation = job.Orientation == PrintOrientation.Landscape
+            ? PageOrientation.Landscape
+            : PageOrientation.Portrait;
+        ticket.CopyCount = job.Copies;
+        ticket.OutputColor = job.IsColor ? OutputColor.Color : OutputColor.Monochrome;
+
+        var capsBase = queue.GetPrintCapabilities();
+        var requestedDuplex = job.Duplex switch
+        {
+            PrintDuplex.TwoSidedLongEdge => Duplexing.TwoSidedLongEdge,
+            PrintDuplex.TwoSidedShortEdge => Duplexing.TwoSidedShortEdge,
+            _ => Duplexing.OneSided
+        };
+        if (job.Duplex != PrintDuplex.OneSided && !capsBase.DuplexingCapability.Contains(requestedDuplex))
+            throw new NotSupportedException("Requested duplex is not supported.");
+
+        if (capsBase.DuplexingCapability.Contains(Duplexing.TwoSidedLongEdge) && job.Duplex == PrintDuplex.TwoSidedLongEdge)
+            ticket.Duplexing = Duplexing.TwoSidedLongEdge;
+        else if (capsBase.DuplexingCapability.Contains(Duplexing.TwoSidedShortEdge) && job.Duplex == PrintDuplex.TwoSidedShortEdge)
+            ticket.Duplexing = Duplexing.TwoSidedShortEdge;
+        else
+            ticket.Duplexing = Duplexing.OneSided;
+
+        var validation = queue.MergeAndValidatePrintTicket(defaultTicket, ticket);
+        var validated = validation.ValidatedPrintTicket;
+        var gdi = new PrinterSettings { PrinterName = job.SelectedPrinterName };
+        if (!gdi.IsValid) throw new InvalidOperationException("Invalid selected printer.");
+        PrintDuplex? reportedDuplex = validated.Duplexing switch
+        {
+            Duplexing.OneSided => PrintDuplex.OneSided,
+            Duplexing.TwoSidedLongEdge => PrintDuplex.TwoSidedLongEdge,
+            Duplexing.TwoSidedShortEdge => PrintDuplex.TwoSidedShortEdge,
+            null => null,
+            _ => throw new NotSupportedException("Unrecognized duplex response from the driver.")
+        };
+        if (validated.CopyCount != ticket.CopyCount || validated.PageOrientation != ticket.PageOrientation ||
+            validated.OutputColor != ticket.OutputColor ||
+            !SmartPrint.Core.Services.DriverSettingsValidation.DuplexMatches(job.Duplex, reportedDuplex, gdi.CanDuplex))
+            throw new NotSupportedException("The driver changed requested settings; printing was refused.");
+        return validated;
+    }
+
+    public object Preview(PrintJob job)
+    {
+        using var server = new LocalPrintServer();
+        using var queue = server.GetPrintQueue(job.SelectedPrinterName);
+        var ticket = BuildTicket(job, queue);
+        var caps = queue.GetPrintCapabilities(ticket);
+        var area = caps.PageImageableArea ?? throw new NotSupportedException("Printable area is unavailable.");
+        return new { printer = queue.FullName, copies = ticket.CopyCount, color = ticket.OutputColor.ToString(),
+            orientation = ticket.PageOrientation.ToString(), duplex = ticket.Duplexing?.ToString() ?? "OneSided (simplex-only driver)",
+            paper = ticket.PageMediaSize?.PageMediaSizeName.ToString(), units = "1/96 inch",
+            pageWidth = caps.OrientedPageMediaWidth, pageHeight = caps.OrientedPageMediaHeight,
+            printableWidth = area.ExtentWidth, printableHeight = area.ExtentHeight,
+            originX = area.OriginWidth, originY = area.OriginHeight, scaling = "Fit without cropping",
+            physicalConfirmation = false };
     }
 
     private async Task PrintPdf(PrintJob job)
     {
+        Preview(job);
         await Task.Run(() =>
         {
             try
             {
                 using var document = PdfDocument.Load(job.FilePath);
-                using var printDocument = document.CreatePrintDocument();
+                using var printDocument = document.CreatePrintDocument(PdfPrintMode.ShrinkToMargin);
 
                 printDocument.PrinterSettings.PrinterName = job.SelectedPrinterName;
                 printDocument.PrinterSettings.Copies = (short)job.Copies;
+                printDocument.DocumentName = "SmartPrint-" + job.Id;
+                if (!printDocument.PrinterSettings.IsValid) throw new InvalidOperationException("Invalid printer.");
+                if (job.Duplex != PrintDuplex.OneSided && !printDocument.PrinterSettings.CanDuplex)
+                    throw new NotSupportedException("Requested duplex is not supported.");
 
                 // Add Duplex logic with capability checking
                 if (printDocument.PrinterSettings.CanDuplex)
@@ -127,29 +223,12 @@ public class PrintEngine : IPrintEngine
                     using var server = new LocalPrintServer();
                     var queue = server.GetPrintQueue(job.SelectedPrinterName);
 
-                    // Clone du ticket pour éviter de corrompre le profil de l'imprimante
-                    var defaultTicket = queue.UserPrintTicket ?? queue.DefaultPrintTicket;
-                    var ticket = defaultTicket.Clone();
-
-                    ticket.PageOrientation = job.Orientation == PrintOrientation.Landscape
-                        ? PageOrientation.Landscape
-                        : PageOrientation.Portrait;
-                    ticket.CopyCount = job.Copies;
-                    ticket.OutputColor = job.IsColor ? OutputColor.Color : OutputColor.Monochrome;
-
-                    var capsBase = queue.GetPrintCapabilities();
-
-                    if (capsBase.DuplexingCapability.Contains(Duplexing.TwoSidedLongEdge) && job.Duplex == PrintDuplex.TwoSidedLongEdge)
-                        ticket.Duplexing = Duplexing.TwoSidedLongEdge;
-                    else if (capsBase.DuplexingCapability.Contains(Duplexing.TwoSidedShortEdge) && job.Duplex == PrintDuplex.TwoSidedShortEdge)
-                        ticket.Duplexing = Duplexing.TwoSidedShortEdge;
-                    else
-                        ticket.Duplexing = Duplexing.OneSided;
-
+                    var ticket = BuildTicket(job, queue);
                     var caps = queue.GetPrintCapabilities(ticket);
+                    var area = caps.PageImageableArea ?? throw new NotSupportedException("Printable area is unavailable.");
 
-                    double pageWidth = caps.OrientedPageMediaWidth ?? 816;
-                    double pageHeight = caps.OrientedPageMediaHeight ?? 1056;
+                    double pageWidth = caps.OrientedPageMediaWidth ?? throw new NotSupportedException("Paper width is unavailable.");
+                    double pageHeight = caps.OrientedPageMediaHeight ?? throw new NotSupportedException("Paper height is unavailable.");
 
                     // Forcer l'inversion des dimensions selon l'orientation désirée
                     if (job.Orientation == PrintOrientation.Landscape && pageWidth < pageHeight)
@@ -199,14 +278,16 @@ public class PrintEngine : IPrintEngine
                     {
                         Source = imageSource,
                         Stretch = Stretch.Uniform,
-                        Width = pageWidth,
-                        Height = pageHeight
+                        Width = area.ExtentWidth,
+                        Height = area.ExtentHeight
                     };
 
                     fixedDoc.DocumentPaginator.PageSize = new System.Windows.Size(pageWidth, pageHeight);
 
 
 
+                    FixedPage.SetLeft(image, area.OriginWidth);
+                    FixedPage.SetTop(image, area.OriginHeight);
                     fixedPage.Children.Add(image);
 
                     var pageContent = new PageContent();
@@ -214,6 +295,7 @@ public class PrintEngine : IPrintEngine
                     fixedDoc.Pages.Add(pageContent);
 
                     var writer = PrintQueue.CreateXpsDocumentWriter(queue);
+                    queue.CurrentJobSettings.Description = "SmartPrint-" + job.Id;
                     writer.Write(fixedDoc.DocumentPaginator, ticket);
                 }
                 catch (Exception ex)
@@ -235,208 +317,86 @@ public class PrintEngine : IPrintEngine
 
     private async Task PrintOffice(PrintJob job)
     {
-        await Task.Run(() =>
-        {
-            string ext = Path.GetExtension(job.FilePath).ToLowerInvariant();
-            if (ext == ".docx" || ext == ".doc")
-            {
-                PrintWord(job);
-            }
-            else
-            {
-                // Fallback for others or implement similar logic later
-                PrintLegacyOffice(job);
-            }
-        });
-    }
-
-    private void PrintWord(PrintJob job)
-    {
-        dynamic wordApp = null;
-        dynamic originalPrinter = null;
-        dynamic doc = null;
-
+        // Office only exports; it never selects or sends to a printer.
+        var folder = Path.Combine(Path.GetTempPath(), "SmartPrint-" + Guid.NewGuid());
+        Directory.CreateDirectory(folder);
+        var pdf = Path.Combine(folder, "document.pdf");
         try
         {
-            Type wordType = Type.GetTypeFromProgID("Word.Application");
-            if (wordType == null)
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new Thread(() =>
             {
-                throw new NotSupportedException(SmartPrint.Core.Resources.Strings.OfficeNotInstalled);
-            }
-
-            wordApp = Activator.CreateInstance(wordType);
-            
-            // Refined Strategy: Visible=true, Minimize, DisplayAlerts=0
-            wordApp.Visible = true;
-            try { wordApp.WindowState = 2; } catch { } // wdWindowStateMinimize = 2
-            try { wordApp.DisplayAlerts = 0; } catch { } // wdAlertsNone = 0
-
-            // Store original printer to restore later (good practice)
-            try { originalPrinter = wordApp.ActivePrinter; } catch { }
-
-            // Set printer BEFORE opening document if possible, or try setting it on the app
-            // Note: Setting ActivePrinter changes the system default in some Word versions.
-            bool printerSet = false;
-            try
-            {
-                wordApp.ActivePrinter = job.SelectedPrinterName;
-                printerSet = true;
-            }
-            catch
-            {
-                // Fallback to default, but we should warn or just proceed if user accepts default.
-                // For now, we proceed as the job has a selected printer which might match default.
-            }
-
-            // Open document
-            // ReadOnly: true, Visible: true (since app is visible), AddToRecentFiles: false
-            doc = wordApp.Documents.Open(
-                FileName: job.FilePath,
-                ConfirmConversions: false,
-                ReadOnly: true,
-                AddToRecentFiles: false,
-                PasswordDocument: "",
-                PasswordTemplate: "",
-                Revert: false,
-                WritePasswordDocument: "",
-                WritePasswordTemplate: "",
-                Format: 0, // wdOpenFormatAuto
-                Encoding: 0,
-                Visible: true
-            );
-
-            // Set Orientation
-            try
-            {
-                // wdOrientPortrait = 0, wdOrientLandscape = 1
-                doc.PageSetup.Orientation = job.Orientation == PrintOrientation.Landscape ? 1 : 0;
-            }
-            catch { }
-
-            // Activate to ensure it's the active window for printing focus
-            try { doc.Activate(); } catch { }
-            
-            // Short delay for stability
-            System.Threading.Thread.Sleep(500);
-
-            // Print
-            // Background: false IS CRITICAL to wait for completion
-
-            // Setting active printer duplex capabilities programmatically through Word COM
-            // is not reliable without interacting with the OS print queue defaults.
-            // As a fallback, we send it to the selected printer. Word will use the default printer properties.
-            doc.PrintOut(
-                Background: false,
-                Append: false,
-                Range: 0, // wdPrintAllDocument
-                Item: 0, // wdPrintDocumentContent
-                Copies: job.Copies,
-                PageType: 0, // wdPrintAllPages
-                PrintToFile: false,
-                Collate: true,
-                ManualDuplexPrint: false
-            );
-        }
-        catch (Exception ex)
-        {
-            string suggestion = SmartPrint.Core.Resources.Strings.WordPrintSuggestion;
-            string printerName = job.SelectedPrinterName ?? "Default";
-            string fileName = Path.GetFileName(job.FilePath);
-            string message = string.Format(SmartPrint.Core.Resources.Strings.WordPrintFailed, $"{ex.Message} (File: {fileName}, Printer: {printerName}). {suggestion}");
-            throw new Exception(message, ex);
+                dynamic? app = null;
+                dynamic? document = null;
+                try
+                {
+                    var extension = Path.GetExtension(job.FilePath).ToLowerInvariant();
+                    var progId = extension switch
+                    {
+                        ".docx" => "Word.Application",
+                        ".xlsx" => "Excel.Application",
+                        ".pptx" => "PowerPoint.Application",
+                        _ => throw new NotSupportedException("Export this Office format to PDF first.")
+                    };
+                    var type = Type.GetTypeFromProgID(progId) ?? throw new NotSupportedException("Microsoft Office is not installed. Export to PDF first.");
+                    app = Activator.CreateInstance(type)!;
+                    app.AutomationSecurity = 3; // msoAutomationSecurityForceDisable
+                    if (extension == ".docx")
+                    {
+                        app.Visible = false;
+                        app.DisplayAlerts = 0;
+                        app.Options.UpdateLinksAtOpen = false;
+                        document = app.Documents.Open(FileName: job.FilePath, ReadOnly: true, AddToRecentFiles: false, Visible: false);
+                        document.ExportAsFixedFormat(OutputFileName: pdf, ExportFormat: 17, OpenAfterExport: false);
+                    }
+                    else if (extension == ".xlsx")
+                    {
+                        app.Visible = false;
+                        app.DisplayAlerts = false;
+                        app.EnableEvents = false;
+                        document = app.Workbooks.Open(Filename: job.FilePath, UpdateLinks: 0, ReadOnly: true, IgnoreReadOnlyRecommended: true, AddToMru: false);
+                        document.ExportAsFixedFormat(Type: 0, Filename: pdf, OpenAfterPublish: false);
+                    }
+                    else
+                    {
+                        document = app.Presentations.Open(FileName: job.FilePath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
+                        document.ExportAsFixedFormat(Path: pdf, FixedFormatType: 2);
+                    }
+                    completion.SetResult();
+                }
+                catch (Exception ex) { completion.SetException(ex); }
+                finally
+                {
+                    if (document != null)
+                    {
+                        try
+                        {
+                            if (Path.GetExtension(job.FilePath).Equals(".pptx", StringComparison.OrdinalIgnoreCase)) document.Close();
+                            else document.Close(SaveChanges: 0);
+                        }
+                        catch { }
+                        try { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(document); } catch { }
+                    }
+                    if (app != null)
+                    {
+                        try { app.Quit(); } catch { }
+                        try { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app); } catch { }
+                    }
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            await completion.Task;
+            var exported = new PrintJob { Id = job.Id, FilePath = pdf, Type = FileType.Pdf,
+                SelectedPrinterName = job.SelectedPrinterName, Copies = job.Copies, IsColor = job.IsColor,
+                Quality = job.Quality, Orientation = job.Orientation, Duplex = job.Duplex };
+            await PrintPdf(exported);
         }
         finally
         {
-            // Reset alerts
-            if (wordApp != null)
-            {
-                 try { wordApp.DisplayAlerts = -1; } catch { } // wdAlertsAll = -1
-            }
-
-            // Close document
-            if (doc != null)
-            {
-                try
-                {
-                    // wdDoNotSaveChanges = 0
-                    doc.Close(SaveChanges: 0);
-                }
-                catch { }
-                try { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(doc); } catch { }
-            }
-
-            // Restore printer (optional)
-            if (wordApp != null && originalPrinter != null)
-            {
-                try { wordApp.ActivePrinter = originalPrinter; } catch { }
-            }
-
-            // Quit Word
-            if (wordApp != null)
-            {
-                try
-                {
-                    // wdDoNotSaveChanges = 0
-                    wordApp.Quit(SaveChanges: 0);
-                }
-                catch { }
-                try { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(wordApp); } catch { }
-            }
-
-            doc = null;
-            wordApp = null;
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
+            if (File.Exists(pdf)) File.Delete(pdf);
+            if (Directory.Exists(folder)) Directory.Delete(folder);
         }
-    }
-
-    private void PrintLegacyOffice(PrintJob job)
-    {
-         dynamic app = null;
-         try
-         {
-             string ext = Path.GetExtension(job.FilePath).ToLowerInvariant();
-             string progId = ext switch
-             {
-                 ".xlsx" or ".xls" => "Excel.Application",
-                 ".pptx" or ".ppt" => "PowerPoint.Application",
-                 _ => null
-             };
-
-             if (progId == null) throw new NotSupportedException(SmartPrint.Core.Resources.Strings.Unsupported);
-
-             Type officeType = Type.GetTypeFromProgID(progId);
-             if (officeType == null) throw new NotSupportedException(SmartPrint.Core.Resources.Strings.OfficeNotInstalled);
-
-             app = Activator.CreateInstance(officeType);
-             app.Visible = false;
-
-             if (progId.Contains("Excel"))
-             {
-                 dynamic wb = app.Workbooks.Open(job.FilePath, ReadOnly: true);
-                 wb.PrintOut();
-                 wb.Close(SaveChanges: false);
-             }
-             else if (progId.Contains("PowerPoint"))
-             {
-                 // ReadOnly: -1 (msoTrue), WithWindow: 0 (msoFalse)
-                 dynamic pres = app.Presentations.Open(job.FilePath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
-                 pres.PrintOptions.ActivePrinter = job.SelectedPrinterName;
-                 pres.PrintOut();
-                 pres.Close();
-             }
-         }
-         catch (Exception ex)
-         {
-             throw new Exception($"Legacy Office Print Error: {ex.Message}", ex);
-         }
-         finally
-         {
-             if (app != null)
-             {
-                 try { app.Quit(); } catch {}
-                 try { System.Runtime.InteropServices.Marshal.ReleaseComObject(app); } catch {}
-             }
-         }
     }
 }

@@ -6,6 +6,10 @@ namespace SmartPrint.Core.Models;
 public partial class PrintJob : ObservableObject
 {
     [ObservableProperty]
+    private int? spoolerJobId;
+    [ObservableProperty]
+    private string spoolerStatus = "NotObserved";
+    [ObservableProperty]
     private string id = Guid.NewGuid().ToString();
 
     [ObservableProperty]

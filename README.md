@@ -28,3 +28,14 @@
 **Status**: MVP / In Active Development
 
 The project is currently in the MVP phase, focusing on core stability and essential features.
+
+## Local automation preview
+
+The local connector extends **Batch Printing**, **Per-Document Settings**, and
+**Multi-Printer Support** with a shared manual/automation dispatch pipeline,
+persistent request history, duplicate protection, explicit printer validation,
+and a client-independent versioned request contract. Codex is the first intended
+MCP entry point; other clients require their own compatibility tests.
+
+See [local connector setup, status semantics, and limitations](docs/LOCAL_CONNECTOR.md).
+An accepted or submitted request is not confirmation that paper physically printed.

@@ -76,11 +76,16 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task PrintAll()
     {
-        var jobsToPrint = Queue.Where(j => j.Status == PrintJobStatus.Queued || j.Status == PrintJobStatus.Error).ToList();
+        var jobsToPrint = Queue.Where(j => j.Status == PrintJobStatus.Queued).ToList();
 
         foreach (var job in jobsToPrint)
         {
-             await _printEngine.PrintAsync(job);
+             try { await _printEngine.PrintAsync(job); }
+             catch (Exception ex)
+             {
+                 if (job.Status == PrintJobStatus.Queued) job.Status = PrintJobStatus.Error;
+                 job.StatusMessage = ex.Message;
+             }
         }
     }
 

@@ -8,20 +8,23 @@ public class QueueService : IQueueService
 {
     private readonly ISettingsService _settingsService;
     private readonly IFileTypeService _fileTypeService;
+    private readonly AllowedFiles? _allowedFiles;
     private readonly ObservableCollection<PrintJob> _queue = new();
 
     public ObservableCollection<PrintJob> Queue => _queue;
 
-    public QueueService(ISettingsService settingsService, IFileTypeService fileTypeService)
+    public QueueService(ISettingsService settingsService, IFileTypeService fileTypeService, AllowedFiles? allowedFiles = null)
     {
         _settingsService = settingsService;
         _fileTypeService = fileTypeService;
+        _allowedFiles = allowedFiles;
     }
 
     public void AddFiles(string[] paths)
     {
         foreach (var path in paths)
         {
+            _allowedFiles?.AuthorizeSelectedFile(path);
             var fileType = _fileTypeService.GetFileType(path);
             var job = new PrintJob
             {
