@@ -5,7 +5,10 @@ public enum PrintJobStatus
     Queued,
     Printing,
     Completed,
-    Error
+    Error,
+    Submitted,
+    Unknown,
+    Cancelled
 }
 
 public enum PrintQuality

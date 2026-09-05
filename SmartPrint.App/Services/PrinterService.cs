@@ -22,15 +22,15 @@ public class PrinterService : IPrinterService
             {
                 var printer = new Printer
                 {
-                    Name = queue.Name,
+                    Name = queue.FullName,
                     Capabilities = GetCapabilitiesInternal(queue)
                 };
                 printers.Add(printer);
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // On Linux or error, return empty list or mock
+            throw new InvalidOperationException("Windows printer enumeration failed: " + ex.Message, ex);
         }
         return printers;
     }
@@ -43,9 +43,9 @@ public class PrinterService : IPrinterService
             var queue = server.GetPrintQueue(printerName);
             return GetCapabilitiesInternal(queue);
         }
-        catch
+        catch (Exception ex)
         {
-            return new PrinterCapabilities();
+            throw new InvalidOperationException("Printer capabilities could not be read: " + ex.Message, ex);
         }
     }
 
@@ -76,9 +76,9 @@ public class PrinterService : IPrinterService
             // If we wanted to support it, we'd need to check PageResolutionCapability
             // and try to map low/med/high DPI to qualities.
         }
-        catch
+        catch (Exception ex)
         {
-            caps.SupportedQualities.Add(PrintQuality.Default);
+            throw new InvalidOperationException("Printer capabilities could not be read: " + ex.Message, ex);
         }
         return caps;
     }

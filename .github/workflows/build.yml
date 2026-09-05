@@ -30,7 +30,12 @@ jobs:
       run: dotnet test --no-build --verbosity normal --configuration Release
 
     - name: Publish
-      run: dotnet publish SmartPrint.App/SmartPrint.App.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o SmartPrint-win-x64
+      run: |
+        dotnet publish SmartPrint.App/SmartPrint.App.csproj -c Release -r win-x64 --self-contained false -o SmartPrint-win-x64/app
+        dotnet publish SmartPrint.Mcp/SmartPrint.Mcp.csproj -c Release -r win-x64 --self-contained false -o SmartPrint-win-x64/mcp
+        dotnet publish SmartPrint.Diagnostics/SmartPrint.Diagnostics.csproj -c Release -r win-x64 --self-contained false -o SmartPrint-win-x64/diagnostics
+        Copy-Item scripts SmartPrint-win-x64/scripts -Recurse
+        Copy-Item docs/LOCAL_CONNECTOR.md SmartPrint-win-x64/LOCAL_CONNECTOR.md
 
     - name: Upload Artifact
       uses: actions/upload-artifact@v4
