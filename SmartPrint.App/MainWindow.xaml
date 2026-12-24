@@ -106,7 +106,7 @@
 
 
                 <!-- Duplex -->
-                <DataGridTemplateColumn Header="{x:Static resx:Strings.Duplex}" Width="100">
+                <DataGridTemplateColumn Header="{x:Static resx:Strings.Duplex}" Width="120">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <ComboBox ItemsSource="{Binding Source={helpers:EnumBindingSource {x:Type models:PrintDuplex}}}"
@@ -138,7 +138,7 @@
                 </DataGridTemplateColumn>
 
                 <!-- Pages per sheet -->
-                <DataGridTemplateColumn Header="{x:Static resx:Strings.PagesPerSheet}" Width="90">
+                <DataGridTemplateColumn Header="{x:Static resx:Strings.PagesPerSheet}" Width="110">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <ComboBox ItemsSource="{Binding DataContext.PagesPerSheetOptions, RelativeSource={RelativeSource AncestorType=Window}}"
