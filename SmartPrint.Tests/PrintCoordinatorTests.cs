@@ -180,5 +180,17 @@ public sealed class PrintCoordinatorTests : IDisposable
         files.AuthorizeSelectedFile(link);
         Assert.Equal(link, files.Validate(link));
     }
+    [Fact] public async Task SettingsEditedDuringValidationAreNotPrinted()
+    {
+        using var service = Create();
+        var job = new PrintJob { FilePath = Request().FilePath, SelectedPrinterName = "Synthetic printer", Copies = 1 };
+        printers.Setup(p => p.GetCapabilities("Synthetic printer"))
+            .Callback(() => job.Copies = 99)
+            .Returns(new PrinterCapabilities { SupportsColor = true });
+
+        await service.PrintAsync(job);
+
+        backend.Verify(p => p.PrintAsync(It.Is<PrintJob>(j => j.Copies == 1)), Times.Once);
+    }
     public void Dispose() => Directory.Delete(root, true);
 }

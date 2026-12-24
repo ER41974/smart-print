@@ -151,7 +151,8 @@ public sealed class PrintCoordinator : IPrintEngine, IDisposable
             {
                 // Keep the source stable until the backend has finished reading it.
                 using var source = new FileStream(request.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                var dispatch = JsonSerializer.Deserialize<PrintJob>(JsonSerializer.Serialize(job))!;
+                // Exactly what was validated: the row may have been edited since.
+                var dispatch = candidate;
                 await backend.PrintAsync(dispatch);
                 job.Status = dispatch.Status;
                 job.StatusMessage = dispatch.StatusMessage;
