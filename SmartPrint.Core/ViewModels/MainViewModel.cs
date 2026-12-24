@@ -17,6 +17,7 @@ public partial class MainViewModel : ObservableObject
     private readonly ISettingsService _settingsService;
     private readonly ILocalizationService _localizationService;
     private readonly IDialogService _dialogService;
+    private Task _printerLoad = Task.CompletedTask;
 
     [ObservableProperty]
     private ObservableCollection<Printer> printers = new();
@@ -45,14 +46,18 @@ public partial class MainViewModel : ObservableObject
         _localizationService = localizationService;
         _dialogService = dialogService;
 
-        _ = LoadPrintersAsync();
+        ReloadPrinters();
     }
 
     // Enumerating printers can be slow with network queues; do it off the UI
     // thread so the window opens immediately. The collection is updated in place:
     // replacing it would make WPF clear the printer chosen on every row.
-    private async Task LoadPrintersAsync()
+    // Loads run one after the other, so a slow one cannot overwrite a newer one.
+    private Task ReloadPrinters() => _printerLoad = LoadPrintersAsync(after: _printerLoad);
+
+    private async Task LoadPrintersAsync(Task after)
     {
+        await after;
         try
         {
             var list = await Task.Run(() => _printerService.GetPrinters().ToList());
@@ -71,7 +76,7 @@ public partial class MainViewModel : ObservableObject
     private Task RefreshPrinters()
     {
         _printerService.RefreshPrinters();
-        return LoadPrintersAsync();
+        return ReloadPrinters();
     }
 
     [RelayCommand]
