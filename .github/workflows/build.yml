@@ -37,6 +37,17 @@ jobs:
         Copy-Item scripts SmartPrint-win-x64/scripts -Recurse
         Copy-Item docs/LOCAL_CONNECTOR.md SmartPrint-win-x64/LOCAL_CONNECTOR.md
 
+    - name: Start the application
+      run: ./scripts/Test-Startup.ps1 -Executable SmartPrint-win-x64/app/SmartPrint.App.exe -Screenshot startup.png
+
+    - name: Upload startup screenshot
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: startup-screenshot
+        path: startup.png
+        if-no-files-found: ignore
+
     - name: Upload Artifact
       uses: actions/upload-artifact@v4
       with:

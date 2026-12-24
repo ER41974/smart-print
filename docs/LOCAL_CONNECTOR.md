@@ -56,8 +56,8 @@ repository. Use synthetic fixtures for tests.
 
 `Queued`: stored but not dispatched. `Printing`: dispatch in progress.
 `Submitted`: the engine returned after sending to Windows, **not physical proof**.
-`Unknown`: dispatch was interrupted or failed with an uncertain outcome.
-`Error`: validation failed before dispatch; Print tries these again. `Cancelled`: cancelled before dispatch.
+`Unknown`: dispatch was interrupted or failed after data was handed to Windows.
+`Error`: refused before anything was sent to Windows; Print tries these again. `Cancelled`: cancelled before dispatch.
 Legacy `Completed` values remain readable but new dispatches never claim physical
 completion. Spooler job ID/status are best-effort observations correlated by the
 request UUID in the job name. A disappearing spooler job does not prove a page

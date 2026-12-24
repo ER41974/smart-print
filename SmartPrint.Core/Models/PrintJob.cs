@@ -48,6 +48,13 @@ public partial class PrintJob : ObservableObject
     [ObservableProperty]
     private string statusMessage = string.Empty;
 
+    /// <summary>
+    /// Set by the engine just before it hands data to Windows. An error while this
+    /// is false means nothing was printed, so the job may safely be tried again.
+    /// </summary>
+    [ObservableProperty]
+    private bool dispatchStarted;
+
     // Not serialized/persisted usually, but useful for runtime logic
     [ObservableProperty]
     private PrinterCapabilities? capabilities;

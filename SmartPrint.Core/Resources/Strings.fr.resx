@@ -152,4 +152,14 @@
   <data name="PrintJobStatus_Submitted" xml:space="preserve"><value>Envoyé</value></data>
   <data name="PrintJobStatus_Unknown" xml:space="preserve"><value>À vérifier</value></data>
   <data name="PrintJobStatus_Cancelled" xml:space="preserve"><value>Annulé</value></data>
+  <data name="File" xml:space="preserve"><value>Fichier</value></data>
+  <data name="Type" xml:space="preserve"><value>Type</value></data>
+  <data name="Documents" xml:space="preserve"><value>Documents :</value></data>
+  <data name="UiScale" xml:space="preserve"><value>Taille de l'interface</value></data>
+  <data name="AllSupported" xml:space="preserve"><value>Tous les fichiers pris en charge</value></data>
+  <data name="AllFiles" xml:space="preserve"><value>Tous les fichiers</value></data>
+  <data name="FileType_Unknown" xml:space="preserve"><value>Inconnu</value></data>
+  <data name="FileType_Pdf" xml:space="preserve"><value>PDF</value></data>
+  <data name="FileType_Image" xml:space="preserve"><value>Image</value></data>
+  <data name="FileType_Office" xml:space="preserve"><value>Office</value></data>
 </root>

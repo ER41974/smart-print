@@ -192,5 +192,25 @@ public sealed class PrintCoordinatorTests : IDisposable
 
         backend.Verify(p => p.PrintAsync(It.Is<PrintJob>(j => j.Copies == 1)), Times.Once);
     }
+    [Theory]
+    [InlineData(false, PrintJobStatus.Error)]   // e.g. Office is not installed
+    [InlineData(true, PrintJobStatus.Unknown)]  // some pages may be on paper
+    public async Task BackendErrorIsRetryableOnlyIfNothingWasSent(bool dispatchStarted, PrintJobStatus expected)
+    {
+        backend.Setup(p => p.PrintAsync(It.IsAny<PrintJob>())).Callback<PrintJob>(j =>
+        { j.DispatchStarted = dispatchStarted; j.Status = PrintJobStatus.Error; }).Returns(Task.CompletedTask);
+        using var service = Create();
+        var job = new PrintJob { FilePath = Request().FilePath, SelectedPrinterName = "Synthetic printer" };
+        await service.PrintAsync(job);
+        Assert.Equal(expected, job.Status);
+        Assert.Equal(dispatchStarted, service.Get(job.Id) != null);
+        if (dispatchStarted) return;
+
+        // Corrected and printed again from the window.
+        job.Copies = 2;
+        job.Status = PrintJobStatus.Queued;
+        await service.PrintAsync(job);
+        backend.Verify(p => p.PrintAsync(It.IsAny<PrintJob>()), Times.Exactly(2));
+    }
     public void Dispose() => Directory.Delete(root, true);
 }

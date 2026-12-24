@@ -338,6 +338,7 @@ public class PrintEngine : IPrintEngine, IPrintStatusObserver, IPrintPreflight
             // driver-dependent orientation detection.
             printDocument.QueryPageSettings += (_, e) => Apply(e.PageSettings, pageIndex++);
 
+            job.DispatchStarted = true;
             printDocument.Print();
         }
         catch (Exception ex)
@@ -421,6 +422,7 @@ public class PrintEngine : IPrintEngine, IPrintStatusObserver, IPrintPreflight
 
             var writer = PrintQueue.CreateXpsDocumentWriter(queue);
             queue.CurrentJobSettings.Description = SpoolerName(job);
+            job.DispatchStarted = true;
             writer.Write(document.DocumentPaginator, ticket);
         }
         catch (Exception ex)
@@ -457,7 +459,8 @@ public class PrintEngine : IPrintEngine, IPrintStatusObserver, IPrintPreflight
                 Duplex = job.Duplex,
                 PagesPerSheet = job.PagesPerSheet
             };
-            await Task.Run(() => PrintPdf(exported));
+            try { await Task.Run(() => PrintPdf(exported)); }
+            finally { job.DispatchStarted = exported.DispatchStarted; }
         }
         finally
         {

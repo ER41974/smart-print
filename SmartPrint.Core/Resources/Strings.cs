@@ -57,4 +57,10 @@ public class Strings
     public static string OfficeExportFailed => Get("OfficeExportFailed");
     public static string SentToWindows => Get("SentToWindows");
     public static string InterruptedDispatch => Get("InterruptedDispatch");
+    public static string File => Get("File");
+    public static string Type => Get("Type");
+    public static string Documents => Get("Documents");
+    public static string UiScale => Get("UiScale");
+    public static string AllSupported => Get("AllSupported");
+    public static string AllFiles => Get("AllFiles");
 }

@@ -55,8 +55,8 @@
             </DataGrid.ContextMenu>
 
             <DataGrid.Columns>
-                <DataGridTextColumn Header="File" Binding="{Binding FileName}" IsReadOnly="True" Width="200"/>
-                <DataGridTextColumn Header="Type" Binding="{Binding Type, Converter={StaticResource EnumConverter}}" IsReadOnly="True" Width="80"/>
+                <DataGridTextColumn Header="{x:Static resx:Strings.File}" Binding="{Binding FileName}" IsReadOnly="True" Width="200"/>
+                <DataGridTextColumn Header="{x:Static resx:Strings.Type}" Binding="{Binding Type, Converter={StaticResource EnumConverter}}" IsReadOnly="True" Width="80"/>
 
                 <!-- Printer Selection -->
                 <DataGridTemplateColumn Header="{x:Static resx:Strings.Printer}" Width="200">
@@ -155,7 +155,10 @@
         <!-- Status Bar / Actions -->
         <StatusBar Grid.Row="2">
             <StatusBarItem>
-                <TextBlock Text="{Binding Queue.Count, StringFormat='Count: {0}'}"/>
+                <TextBlock>
+                    <Run Text="{x:Static resx:Strings.Documents}"/>
+                    <Run Text="{Binding Queue.Count, Mode=OneWay}"/>
+                </TextBlock>
             </StatusBarItem>
             <StatusBarItem HorizontalAlignment="Right">
                 <Button Command="{Binding PrintAllCommand}" Content="{x:Static resx:Strings.Print}" Padding="10,2"/>

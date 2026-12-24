@@ -41,7 +41,7 @@
         </ComboBox>
 
         <!-- UI Scale -->
-        <TextBlock Text="UI Scale"/>
+        <TextBlock Text="{x:Static resx:Strings.UiScale}"/>
         <ComboBox ItemsSource="{Binding UiScales}" SelectedItem="{Binding TempSettings.UiScale}" Margin="0,5,0,15"/>
 
         <!-- Buttons -->

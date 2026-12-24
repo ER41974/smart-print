@@ -40,7 +40,7 @@ public class LocalizationTests
         var set = resources.GetResourceSet(culture, true, tryParents: false)!;
 
         var labels = typeof(Strings).GetProperties().Select(p => p.Name);
-        var enums = new[] { typeof(PrintJobStatus), typeof(PrintQuality), typeof(PrintOrientation), typeof(PrintDuplex) }
+        var enums = new[] { typeof(PrintJobStatus), typeof(PrintQuality), typeof(PrintOrientation), typeof(PrintDuplex), typeof(FileType) }
             .SelectMany(t => Enum.GetNames(t).Select(v => $"{t.Name}_{v}"));
 
         Assert.Empty(labels.Concat(enums).Where(key => string.IsNullOrEmpty(set.GetString(key))));

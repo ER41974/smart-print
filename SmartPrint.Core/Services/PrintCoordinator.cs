@@ -152,16 +152,20 @@ public sealed class PrintCoordinator : IPrintEngine, IDisposable
                 // Keep the source stable until the backend has finished reading it.
                 using var source = new FileStream(request.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
                 // Exactly what was validated: the row may have been edited since.
-                var dispatch = candidate;
-                await backend.PrintAsync(dispatch);
-                job.Status = dispatch.Status;
-                job.StatusMessage = dispatch.StatusMessage;
-                job.SpoolerJobId = dispatch.SpoolerJobId;
-                job.SpoolerStatus = dispatch.SpoolerStatus;
+                await backend.PrintAsync(candidate);
+                job.Status = candidate.Status;
+                job.StatusMessage = candidate.StatusMessage;
+                job.SpoolerJobId = candidate.SpoolerJobId;
+                job.SpoolerStatus = candidate.SpoolerStatus;
             }
             catch (Exception ex) { job.Status = PrintJobStatus.Unknown; job.StatusMessage = ex.Message; }
             if (job.Status == PrintJobStatus.Completed) job.Status = PrintJobStatus.Submitted;
-            if (job.Status == PrintJobStatus.Error) job.Status = PrintJobStatus.Unknown;
+            if (job.Status == PrintJobStatus.Error)
+            {
+                if (candidate.DispatchStarted) job.Status = PrintJobStatus.Unknown;
+                // Nothing left the application: a manual job stays editable and printable.
+                else if (entry == null) history.Remove(job.Id);
+            }
             Save();
         }
         catch (Exception ex)
