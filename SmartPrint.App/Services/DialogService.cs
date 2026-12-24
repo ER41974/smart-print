@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Win32;
 using SmartPrint.Core.Interfaces;
+using SmartPrint.Core.Resources;
 
 namespace SmartPrint.App.Services;
 
@@ -14,7 +15,7 @@ public class DialogService : IDialogService
         var dlg = new OpenFileDialog
         {
             Multiselect = true,
-            Filter = "All Supported|*.pdf;*.png;*.jpg;*.jpeg;*.tiff;*.tif;*.docx;*.doc;*.xlsx;*.xls;*.pptx;*.ppt|PDF|*.pdf|Images|*.png;*.jpg;*.jpeg;*.tiff;*.tif|Office|*.docx;*.doc;*.xlsx;*.xls;*.pptx;*.ppt|All Files|*.*"
+            Filter = $"{Strings.AllSupported}|*.pdf;*.png;*.jpg;*.jpeg;*.tiff;*.tif;*.bmp;*.gif;*.docx;*.doc;*.xlsx;*.xls;*.pptx;*.ppt|PDF|*.pdf|Images|*.png;*.jpg;*.jpeg;*.tiff;*.tif;*.bmp;*.gif|Office|*.docx;*.doc;*.xlsx;*.xls;*.pptx;*.ppt|{Strings.AllFiles}|*.*"
         };
 
         if (dlg.ShowDialog() == true)
@@ -42,6 +43,6 @@ public class DialogService : IDialogService
 
     public void ShowError(string message)
     {
-        MessageBox.Show(message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        MessageBox.Show(message, Strings.Error, MessageBoxButton.OK, MessageBoxImage.Error);
     }
 }

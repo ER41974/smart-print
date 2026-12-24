@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Printing;
 using SmartPrint.Core.Interfaces;
 using SmartPrint.Core.Models;
@@ -14,23 +13,30 @@ public class PrinterService : IPrinterService
         var printers = new List<Printer>();
         try
         {
-            // Use LocalPrintServer to get printers
+            // Local printers + per-user connections (network printers)
             using var server = new LocalPrintServer();
             var queues = server.GetPrintQueues(new[] { EnumeratedPrintQueueTypes.Local, EnumeratedPrintQueueTypes.Connections });
 
             foreach (var queue in queues)
             {
-                var printer = new Printer
+                // A dead network queue can throw on property access;
+                // never let one bad printer hide all the others.
+                try
                 {
-                    Name = queue.Name,
-                    Capabilities = GetCapabilitiesInternal(queue)
-                };
-                printers.Add(printer);
+                    // Capabilities are queried on demand (GetCapabilities): asking
+                    // every queue up front stalls startup on slow network printers.
+                    // FullName is what Windows expects back for a shared printer.
+                    printers.Add(new Printer { Name = queue.FullName });
+                }
+                catch (Exception)
+                {
+                    // Skip this queue
+                }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // On Linux or error, return empty list or mock
+            throw new InvalidOperationException("Windows printer enumeration failed: " + ex.Message, ex);
         }
         return printers;
     }
@@ -43,15 +49,28 @@ public class PrinterService : IPrinterService
             var queue = server.GetPrintQueue(printerName);
             return GetCapabilitiesInternal(queue);
         }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Printer capabilities could not be read: " + ex.Message, ex);
+        }
+    }
+
+    public string? GetDefaultPrinterName()
+    {
+        try
+        {
+            using var queue = LocalPrintServer.GetDefaultPrintQueue();
+            return queue.FullName;
+        }
         catch
         {
-            return new PrinterCapabilities();
+            return null;
         }
     }
 
     public void RefreshPrinters()
     {
-        // No-op for now
+        // Enumeration is stateless; nothing to invalidate.
     }
 
     private PrinterCapabilities GetCapabilitiesInternal(PrintQueue queue)
@@ -67,18 +86,20 @@ public class PrinterService : IPrinterService
                 caps.SupportsColor = true;
             }
 
-            // Quality support - Default is always there
             caps.SupportedQualities.Add(PrintQuality.Default);
 
-            // Checking for Draft/Normal/High is complex with just System.Printing
-            // Often mapped to PageResolution or specific driver features.
-            // For MVP, we stick to Default to ensure reliability.
-            // If we wanted to support it, we'd need to check PageResolutionCapability
-            // and try to map low/med/high DPI to qualities.
+            // Draft/Normal/High are honored by the engine when the driver
+            // exposes output qualities or several resolutions.
+            if (printCaps.OutputQualityCapability.Count > 0 || printCaps.PageResolutionCapability.Count > 1)
+            {
+                caps.SupportedQualities.Add(PrintQuality.Draft);
+                caps.SupportedQualities.Add(PrintQuality.Normal);
+                caps.SupportedQualities.Add(PrintQuality.High);
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            caps.SupportedQualities.Add(PrintQuality.Default);
+            throw new InvalidOperationException("Printer capabilities could not be read: " + ex.Message, ex);
         }
         return caps;
     }

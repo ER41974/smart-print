@@ -16,7 +16,7 @@ public class SettingsService : ISettingsService
     public SettingsService()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var appFolder = Path.Combine(appData, "SmartPrint");
+        var appFolder = Environment.GetEnvironmentVariable("SMARTPRINT_DATA_DIR") ?? Path.Combine(appData, "SmartPrint");
         Directory.CreateDirectory(appFolder);
         _settingsPath = Path.Combine(appFolder, "settings.json");
     }
@@ -36,6 +36,7 @@ public class SettingsService : ISettingsService
                     _settings.DefaultCopies = settings.DefaultCopies;
                     _settings.DefaultColor = settings.DefaultColor;
                     _settings.DefaultQuality = settings.DefaultQuality;
+                    _settings.DefaultDuplex = settings.DefaultDuplex;
                     _settings.Language = settings.Language;
                     _settings.UiScale = settings.UiScale != 0 ? settings.UiScale : 1.25;
                 }

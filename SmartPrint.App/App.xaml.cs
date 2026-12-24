@@ -10,6 +10,7 @@ namespace SmartPrint.App;
 
 public partial class App : Application
 {
+    private LocalPrintHost? localHost;
     public IServiceProvider Services { get; private set; }
 
     public new static App Current => (App)Application.Current;
@@ -46,12 +47,26 @@ public partial class App : Application
         services.AddSingleton<ILocalizationService, LocalizationService>();
 
         // IQueueService needs to be Singleton because it holds the queue state
+        services.AddSingleton<AllowedFiles>(_ =>
+        {
+            var folder = Environment.GetEnvironmentVariable("SMARTPRINT_DATA_DIR") ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartPrint");
+            var config = System.IO.Path.Combine(folder, "allowed-folders.json");
+            var roots = System.IO.File.Exists(config) ? System.Text.Json.JsonSerializer.Deserialize<string[]>(System.IO.File.ReadAllText(config)) ?? Array.Empty<string>() : Array.Empty<string>();
+            return new AllowedFiles(roots);
+        });
         services.AddSingleton<IQueueService, QueueService>();
 
         // Platform Services
         services.AddSingleton<IPrinterService, PrinterService>();
         services.AddSingleton<IDialogService, DialogService>();
-        services.AddTransient<IPrintEngine, PrintEngine>();
+        services.AddSingleton<PrintEngine>();
+        services.AddSingleton<PrintCoordinator>(provider =>
+        {
+            var folder = Environment.GetEnvironmentVariable("SMARTPRINT_DATA_DIR") ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartPrint");
+            return new PrintCoordinator(provider.GetRequiredService<PrintEngine>(), provider.GetRequiredService<IPrinterService>(),
+                provider.GetRequiredService<IQueueService>(), provider.GetRequiredService<AllowedFiles>(), System.IO.Path.Combine(folder, "history-v1.json"));
+        });
+        services.AddSingleton<IPrintEngine>(provider => provider.GetRequiredService<PrintCoordinator>());
 
         // ViewModels
         services.AddTransient<MainViewModel>();
@@ -78,8 +93,17 @@ public partial class App : Application
         var localization = Services.GetRequiredService<ILocalizationService>();
         localization.SetLanguage(settings.Settings.Language);
 
+        localHost = new LocalPrintHost(Dispatcher, Services.GetRequiredService<PrintCoordinator>(), Services.GetRequiredService<IPrinterService>());
+
         var mainWindow = new MainWindow();
         mainWindow.DataContext = Services.GetRequiredService<MainViewModel>();
         mainWindow.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        localHost?.Dispose();
+        (Services as IDisposable)?.Dispose();
+        base.OnExit(e);
     }
 }

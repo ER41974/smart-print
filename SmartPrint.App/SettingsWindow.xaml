@@ -5,7 +5,7 @@
         xmlns:converters="clr-namespace:SmartPrint.App.Converters"
         xmlns:models="clr-namespace:SmartPrint.Core.Models;assembly=SmartPrint.Core"
         xmlns:resx="clr-namespace:SmartPrint.Core.Resources;assembly=SmartPrint.Core"
-        Title="{x:Static resx:Strings.Settings}" Height="400" Width="400"
+        Title="{x:Static resx:Strings.Settings}" Width="400" SizeToContent="Height"
         ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
     <Window.Resources>
         <converters:EnumToLocalizedStringConverter x:Key="EnumConverter"/>
@@ -41,7 +41,7 @@
         </ComboBox>
 
         <!-- UI Scale -->
-        <TextBlock Text="UI Scale"/>
+        <TextBlock Text="{x:Static resx:Strings.UiScale}"/>
         <ComboBox ItemsSource="{Binding UiScales}" SelectedItem="{Binding TempSettings.UiScale}" Margin="0,5,0,15"/>
 
         <!-- Buttons -->

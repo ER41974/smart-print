@@ -12,8 +12,8 @@ public class FileTypeService : IFileTypeService
         return ext switch
         {
             ".pdf" => FileType.Pdf,
-            ".png" or ".jpg" or ".jpeg" or ".tiff" or ".tif" => FileType.Image,
-            ".docx" or ".xlsx" or ".pptx" => FileType.Office,
+            ".png" or ".jpg" or ".jpeg" or ".tiff" or ".tif" or ".bmp" or ".gif" => FileType.Image,
+            ".docx" or ".doc" or ".xlsx" or ".xls" or ".pptx" or ".ppt" => FileType.Office,
             _ => FileType.Unknown
         };
     }
