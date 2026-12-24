@@ -16,6 +16,7 @@ public partial class MainViewModel : ObservableObject
     private readonly IPrintEngine _printEngine;
     private readonly ISettingsService _settingsService;
     private readonly ILocalizationService _localizationService;
+    private readonly IDialogService _dialogService;
 
     [ObservableProperty]
     private ObservableCollection<Printer> printers = new();
@@ -34,30 +35,35 @@ public partial class MainViewModel : ObservableObject
         IPrinterService printerService,
         IPrintEngine printEngine,
         ISettingsService settingsService,
-        ILocalizationService localizationService)
+        ILocalizationService localizationService,
+        IDialogService dialogService)
     {
         _queueService = queueService;
         _printerService = printerService;
         _printEngine = printEngine;
         _settingsService = settingsService;
         _localizationService = localizationService;
+        _dialogService = dialogService;
 
         _ = LoadPrintersAsync();
     }
 
     // Enumerating printers can be slow with network queues; do it off the UI
-    // thread so the window opens immediately. Assigning a fresh collection
-    // (rather than mutating one) is safe from a background continuation.
+    // thread so the window opens immediately. The collection is updated in place:
+    // replacing it would make WPF clear the printer chosen on every row.
     private async Task LoadPrintersAsync()
     {
         try
         {
             var list = await Task.Run(() => _printerService.GetPrinters().ToList());
-            Printers = new ObservableCollection<Printer>(list);
+            foreach (var gone in Printers.Where(p => list.All(n => n.Name != p.Name)).ToList())
+                Printers.Remove(gone);
+            foreach (var added in list.Where(n => Printers.All(p => p.Name != n.Name)))
+                Printers.Add(added);
         }
-        catch
+        catch (Exception ex)
         {
-            Printers = new ObservableCollection<Printer>();
+            _dialogService.ShowError(ex.Message);
         }
     }
 
@@ -69,9 +75,11 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AddFiles(string[] files)
+    private async Task AddFiles(string[]? files)
     {
-        if (files != null && files.Length > 0)
+        // Dropped files come as the parameter; the toolbar button has none.
+        files ??= await _dialogService.OpenFilesAsync();
+        if (files.Length > 0)
         {
             _queueService.AddFiles(files);
         }
@@ -95,12 +103,36 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task PrintAll()
     {
-        var jobsToPrint = Queue.Where(j => j.Status == PrintJobStatus.Queued || j.Status == PrintJobStatus.Error).ToList();
+        // Error means refused before anything was sent, so trying again is safe.
+        var jobsToPrint = Queue
+            .Where(j => j.Status is PrintJobStatus.Queued or PrintJobStatus.Error)
+            .ToList();
 
         foreach (var job in jobsToPrint)
         {
-             await _printEngine.PrintAsync(job);
+             job.Status = PrintJobStatus.Queued;
+             job.StatusMessage = string.Empty;
+             try
+             {
+                 await UseMonochromeIfNeeded(job);
+                 await _printEngine.PrintAsync(job);
+             }
+             catch (Exception ex)
+             {
+                 if (job.Status == PrintJobStatus.Queued) job.Status = PrintJobStatus.Error;
+                 job.StatusMessage = ex.Message;
+             }
         }
+    }
+
+    // Colour is on by default, but a monochrome printer refuses it. Untick the
+    // box, visibly, rather than failing every document of the batch.
+    private async Task UseMonochromeIfNeeded(PrintJob job)
+    {
+        if (!job.IsColor || string.IsNullOrWhiteSpace(job.SelectedPrinterName)) return;
+        var name = job.SelectedPrinterName;
+        var capabilities = await Task.Run(() => _printerService.GetCapabilities(name));
+        if (capabilities is { SupportsColor: false }) job.IsColor = false;
     }
 
     [RelayCommand]

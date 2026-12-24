@@ -42,10 +42,19 @@ public class Strings
     public static string Error => Get("Error");
     public static string OpenLocation => Get("OpenLocation");
     public static string Unsupported => Get("Unsupported");
-    public static string WordPrintFailed => Get("WordPrintFailed");
-    public static string WordPrintSuggestion => Get("WordPrintSuggestion");
     public static string OfficeNotInstalled => Get("OfficeNotInstalled");
     public static string PrinterNotFound => Get("PrinterNotFound");
-    public static string OfficePrinterSelectFailed => Get("OfficePrinterSelectFailed");
     public static string Refresh => Get("Refresh");
+    public static string PrinterRequired => Get("PrinterRequired");
+    public static string UnsupportedFormat => Get("UnsupportedFormat");
+    public static string SourceFileMissing => Get("SourceFileMissing");
+    public static string InvalidSettings => Get("InvalidSettings");
+    public static string ColorUnsupported => Get("ColorUnsupported");
+    public static string QualityUnsupported => Get("QualityUnsupported");
+    public static string DuplexUnsupported => Get("DuplexUnsupported");
+    public static string DriverChangedSettings => Get("DriverChangedSettings");
+    public static string PrintableAreaUnavailable => Get("PrintableAreaUnavailable");
+    public static string OfficeExportFailed => Get("OfficeExportFailed");
+    public static string SentToWindows => Get("SentToWindows");
+    public static string InterruptedDispatch => Get("InterruptedDispatch");
 }

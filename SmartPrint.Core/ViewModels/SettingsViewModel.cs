@@ -46,6 +46,7 @@ public partial class SettingsViewModel : ObservableObject
             DefaultCopies = current.DefaultCopies,
             DefaultColor = current.DefaultColor,
             DefaultQuality = current.DefaultQuality,
+            DefaultDuplex = current.DefaultDuplex,
             Language = current.Language,
             UiScale = current.UiScale
         };
@@ -55,8 +56,14 @@ public partial class SettingsViewModel : ObservableObject
 
     private void LoadPrinters()
     {
-        var list = _printerService.GetPrinters();
-        Printers = new ObservableCollection<Printer>(list);
+        try
+        {
+            Printers = new ObservableCollection<Printer>(_printerService.GetPrinters());
+        }
+        catch (InvalidOperationException)
+        {
+            // Spooler unavailable: the other settings stay editable.
+        }
     }
 
     [RelayCommand]
@@ -67,6 +74,7 @@ public partial class SettingsViewModel : ObservableObject
         current.DefaultCopies = TempSettings.DefaultCopies;
         current.DefaultColor = TempSettings.DefaultColor;
         current.DefaultQuality = TempSettings.DefaultQuality;
+        current.DefaultDuplex = TempSettings.DefaultDuplex;
         current.Language = TempSettings.Language;
         current.UiScale = TempSettings.UiScale;
 

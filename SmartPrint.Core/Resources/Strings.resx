@@ -135,11 +135,23 @@
   <data name="PrintDuplex_OneSided" xml:space="preserve"><value>One-Sided</value></data>
   <data name="PrintDuplex_TwoSidedLongEdge" xml:space="preserve"><value>Two-Sided (Long Edge)</value></data>
   <data name="PrintDuplex_TwoSidedShortEdge" xml:space="preserve"><value>Two-Sided (Short Edge)</value></data>
-  <data name="WordPrintFailed" xml:space="preserve"><value>Word printing failed: {0}</value></data>
-  <data name="WordPrintSuggestion" xml:space="preserve"><value>Please check that Microsoft Word is installed and no dialog boxes are open.</value></data>
   <data name="OfficeNotInstalled" xml:space="preserve"><value>Microsoft Office is not installed or not detected.</value></data>
   <data name="PrinterNotFound" xml:space="preserve"><value>Printer '{0}' was not found. Check the printer selection for this document.</value></data>
   <data name="PagesPerSheet" xml:space="preserve"><value>Pages/sheet</value></data>
-  <data name="OfficePrinterSelectFailed" xml:space="preserve"><value>Unable to select printer '{0}' in {1}. The document was not printed.</value></data>
   <data name="Refresh" xml:space="preserve"><value>Refresh printers</value></data>
+  <data name="PrinterRequired" xml:space="preserve"><value>Choose a printer for this document.</value></data>
+  <data name="UnsupportedFormat" xml:space="preserve"><value>Unsupported format. Export the document to PDF first.</value></data>
+  <data name="SourceFileMissing" xml:space="preserve"><value>The file no longer exists.</value></data>
+  <data name="InvalidSettings" xml:space="preserve"><value>Invalid print settings. Copies must be between 1 and 99.</value></data>
+  <data name="ColorUnsupported" xml:space="preserve"><value>This printer does not print in color.</value></data>
+  <data name="QualityUnsupported" xml:space="preserve"><value>This printer does not offer this quality. Choose Default.</value></data>
+  <data name="DuplexUnsupported" xml:space="preserve"><value>This printer does not print on both sides automatically.</value></data>
+  <data name="DriverChangedSettings" xml:space="preserve"><value>The printer driver refused one of the settings. Nothing was printed.</value></data>
+  <data name="PrintableAreaUnavailable" xml:space="preserve"><value>The printer driver does not report its paper size.</value></data>
+  <data name="OfficeExportFailed" xml:space="preserve"><value>Office could not convert the document: {0}</value></data>
+  <data name="SentToWindows" xml:space="preserve"><value>Sent to the Windows print queue.</value></data>
+  <data name="InterruptedDispatch" xml:space="preserve"><value>Interrupted while printing. Check the paper before printing again.</value></data>
+  <data name="PrintJobStatus_Submitted" xml:space="preserve"><value>Sent</value></data>
+  <data name="PrintJobStatus_Unknown" xml:space="preserve"><value>To check</value></data>
+  <data name="PrintJobStatus_Cancelled" xml:space="preserve"><value>Cancelled</value></data>
 </root>

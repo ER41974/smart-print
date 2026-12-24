@@ -135,9 +135,21 @@
   <data name="PrintDuplex_TwoSidedShortEdge" xml:space="preserve"><value>Recto-verso (bord court)</value></data>
   <data name="PrinterNotFound" xml:space="preserve"><value>Imprimante « {0} » introuvable. Vérifiez l'imprimante choisie pour ce document.</value></data>
   <data name="PagesPerSheet" xml:space="preserve"><value>Pages/feuille</value></data>
-  <data name="OfficePrinterSelectFailed" xml:space="preserve"><value>Impossible de sélectionner l'imprimante « {0} » dans {1}. Le document n'a pas été imprimé.</value></data>
   <data name="Refresh" xml:space="preserve"><value>Actualiser les imprimantes</value></data>
-  <data name="WordPrintFailed" xml:space="preserve"><value>Échec de l'impression Word : {0}</value></data>
-  <data name="WordPrintSuggestion" xml:space="preserve"><value>Vérifiez que Microsoft Word est installé et qu’aucune boîte de dialogue n’est ouverte.</value></data>
   <data name="OfficeNotInstalled" xml:space="preserve"><value>Microsoft Office n'est pas installé ou détecté.</value></data>
+  <data name="PrinterRequired" xml:space="preserve"><value>Choisissez une imprimante pour ce document.</value></data>
+  <data name="UnsupportedFormat" xml:space="preserve"><value>Format non pris en charge. Exportez d'abord le document en PDF.</value></data>
+  <data name="SourceFileMissing" xml:space="preserve"><value>Le fichier n'existe plus.</value></data>
+  <data name="InvalidSettings" xml:space="preserve"><value>Réglages d'impression invalides. Le nombre de copies doit être entre 1 et 99.</value></data>
+  <data name="ColorUnsupported" xml:space="preserve"><value>Cette imprimante n'imprime pas en couleur.</value></data>
+  <data name="QualityUnsupported" xml:space="preserve"><value>Cette imprimante ne propose pas cette qualité. Choisissez Défaut.</value></data>
+  <data name="DuplexUnsupported" xml:space="preserve"><value>Cette imprimante ne gère pas le recto-verso automatique.</value></data>
+  <data name="DriverChangedSettings" xml:space="preserve"><value>Le pilote de l'imprimante a refusé un des réglages. Rien n'a été imprimé.</value></data>
+  <data name="PrintableAreaUnavailable" xml:space="preserve"><value>Le pilote de l'imprimante n'indique pas le format du papier.</value></data>
+  <data name="OfficeExportFailed" xml:space="preserve"><value>Office n'a pas pu convertir le document : {0}</value></data>
+  <data name="SentToWindows" xml:space="preserve"><value>Envoyé à la file d'impression Windows.</value></data>
+  <data name="InterruptedDispatch" xml:space="preserve"><value>Interrompu pendant l'impression. Vérifiez le papier avant de relancer.</value></data>
+  <data name="PrintJobStatus_Submitted" xml:space="preserve"><value>Envoyé</value></data>
+  <data name="PrintJobStatus_Unknown" xml:space="preserve"><value>À vérifier</value></data>
+  <data name="PrintJobStatus_Cancelled" xml:space="preserve"><value>Annulé</value></data>
 </root>

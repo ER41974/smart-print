@@ -25,7 +25,8 @@ public class PrinterService : IPrinterService
                 {
                     // Capabilities are queried on demand (GetCapabilities): asking
                     // every queue up front stalls startup on slow network printers.
-                    printers.Add(new Printer { Name = queue.Name });
+                    // FullName is what Windows expects back for a shared printer.
+                    printers.Add(new Printer { Name = queue.FullName });
                 }
                 catch (Exception)
                 {
@@ -33,9 +34,9 @@ public class PrinterService : IPrinterService
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Print spooler unavailable: return what we have (possibly empty)
+            throw new InvalidOperationException("Windows printer enumeration failed: " + ex.Message, ex);
         }
         return printers;
     }
@@ -48,9 +49,9 @@ public class PrinterService : IPrinterService
             var queue = server.GetPrintQueue(printerName);
             return GetCapabilitiesInternal(queue);
         }
-        catch
+        catch (Exception ex)
         {
-            return new PrinterCapabilities();
+            throw new InvalidOperationException("Printer capabilities could not be read: " + ex.Message, ex);
         }
     }
 
@@ -59,7 +60,7 @@ public class PrinterService : IPrinterService
         try
         {
             using var queue = LocalPrintServer.GetDefaultPrintQueue();
-            return queue.Name;
+            return queue.FullName;
         }
         catch
         {
@@ -96,12 +97,9 @@ public class PrinterService : IPrinterService
                 caps.SupportedQualities.Add(PrintQuality.High);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            if (!caps.SupportedQualities.Contains(PrintQuality.Default))
-            {
-                caps.SupportedQualities.Add(PrintQuality.Default);
-            }
+            throw new InvalidOperationException("Printer capabilities could not be read: " + ex.Message, ex);
         }
         return caps;
     }

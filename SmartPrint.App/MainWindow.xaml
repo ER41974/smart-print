@@ -14,7 +14,6 @@
         Icon="assets/icon/smartprint.ico">
     <Window.Resources>
         <converters:EnumToLocalizedStringConverter x:Key="EnumConverter"/>
-        <converters:FileTypeToEngineSettingEnabledConverter x:Key="EngineSettingEnabledConverter"/>
     </Window.Resources>
 
     <Grid>
@@ -94,8 +93,7 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <ComboBox ItemsSource="{Binding Source={helpers:EnumBindingSource {x:Type models:PrintQuality}}}"
-                                      SelectedItem="{Binding Quality}"
-                                      IsEnabled="{Binding Type, Converter={StaticResource EngineSettingEnabledConverter}}">
+                                      SelectedItem="{Binding Quality}">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Converter={StaticResource EnumConverter}}"/>
@@ -144,8 +142,7 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <ComboBox ItemsSource="{Binding DataContext.PagesPerSheetOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                      SelectedItem="{Binding PagesPerSheet}"
-                                      IsEnabled="{Binding Type, Converter={StaticResource EngineSettingEnabledConverter}}"/>
+                                      SelectedItem="{Binding PagesPerSheet}"/>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

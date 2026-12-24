@@ -7,11 +7,13 @@
 
 ## Key Features
 
-*   **Batch Printing**: Drag and drop support for printing multiple files at once.
+*   **Batch Printing**: Drag and drop or pick multiple files (PDF, images, Word, Excel, PowerPoint) and print them at once.
 *   **Per-Document Settings**: Individual control over:
     *   Number of copies
     *   Color / B&W selection
     *   Print quality
+    *   Orientation (Auto, Portrait, Landscape) and duplex
+    *   Pages per sheet (1, 2, 4, 6, 9, 16)
     *   Target printer
 *   **UI Customization**: Adjustable UI scale (100% - 150%) for better readability.
 *   **Multi-Printer Support**: Select different printers for different documents in the batch.
@@ -28,3 +30,14 @@
 **Status**: MVP / In Active Development
 
 The project is currently in the MVP phase, focusing on core stability and essential features.
+
+## Local automation preview
+
+The local connector extends **Batch Printing**, **Per-Document Settings**, and
+**Multi-Printer Support** with a shared manual/automation dispatch pipeline,
+persistent request history, duplicate protection, explicit printer validation,
+and a client-independent versioned request contract. Codex is the first intended
+MCP entry point; other clients require their own compatibility tests.
+
+See [local connector setup, status semantics, and limitations](docs/LOCAL_CONNECTOR.md).
+An accepted or submitted request is not confirmation that paper physically printed.

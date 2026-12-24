@@ -25,21 +25,4 @@ public class IntegrationTestStub
         Assert.Equal(FileType.Office, job.Type);
         Assert.True(Path.GetExtension(job.FilePath) == ".docx");
     }
-
-    [Fact]
-    public void ErrorMessage_ConstructedCorrectly()
-    {
-        // Verify localized error construction (simulated)
-        string failedMsg = SmartPrint.Core.Resources.Strings.WordPrintFailed;
-        string suggestion = SmartPrint.Core.Resources.Strings.WordPrintSuggestion;
-        
-        Assert.NotNull(failedMsg);
-        Assert.NotNull(suggestion);
-        
-        string exMsg = "COM Error";
-        string formatted = string.Format(failedMsg, $"{exMsg}. {suggestion}");
-        
-        Assert.Contains(exMsg, formatted);
-        Assert.Contains(suggestion, formatted);
-    }
 }

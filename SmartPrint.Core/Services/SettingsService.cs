@@ -16,7 +16,7 @@ public class SettingsService : ISettingsService
     public SettingsService()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var appFolder = Path.Combine(appData, "SmartPrint");
+        var appFolder = Environment.GetEnvironmentVariable("SMARTPRINT_DATA_DIR") ?? Path.Combine(appData, "SmartPrint");
         Directory.CreateDirectory(appFolder);
         _settingsPath = Path.Combine(appFolder, "settings.json");
     }
